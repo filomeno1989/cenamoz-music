@@ -1,18 +1,27 @@
 {
   "latest": {
-    "version": "1.0.0",
-    "apkVersion": "1.0.0",
+    "version": "1.0.1",
+    "apkVersion": "1.0.1",
     "date": "2026-12-11",
     "downloadUrl": "https://github.com/filomeno1989/cenamoz-music/releases/latest/download/CenaMoz-Music.apk",
     "notes": [
-      { "type": "novidade", "text": "Primeira versão do aplicativo CenaMoz Music para Android" },
-      { "type": "novidade", "text": "Catálogo da cena moçambicana com Início, Buscar e Biblioteca" },
-      { "type": "novidade", "text": "Player completo: fila, aleatório, repetir, volume e silêncio" },
-      { "type": "novidade", "text": "Favoritos, playlists e página A Tocar Agora" },
-      { "type": "novidade", "text": "Letras sincronizadas (LRC) e letras com etiquetas de secção" },
-      { "type": "melhoria", "text": "Atualizações recebidas dentro do aplicativo, com aviso informativo das novidades" },
-      { "type": "seguranca", "text": "Conexão cifrada (HTTPS) e dados dos ouvintes protegidos" }
+      { "type": "correcao", "text": "O aplicativo agora abre em ecrã cheio, sem barra de endereço do navegador" },
+      { "type": "seguranca", "text": "Verificação de ligação segura entre o aplicativo e o site oficial corrigida" }
     ]
   },
-  "history": []
+  "history": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-11",
+      "notes": [
+        { "type": "novidade", "text": "Primeira versão do aplicativo CenaMoz Music para Android" },
+        { "type": "novidade", "text": "Catálogo da cena moçambicana com Início, Buscar e Biblioteca" },
+        { "type": "novidade", "text": "Player completo: fila, aleatório, repetir, volume e silêncio" },
+        { "type": "novidade", "text": "Favoritos, playlists e página A Tocar Agora" },
+        { "type": "novidade", "text": "Letras sincronizadas (LRC) e letras com etiquetas de secção" },
+        { "type": "melhoria", "text": "Atualizações recebidas dentro do aplicativo, com aviso informativo das novidades" },
+        { "type": "seguranca", "text": "Conexão cifrada (HTTPS) e dados dos ouvintes protegidos" }
+      ]
+    }
+  ]
 }
