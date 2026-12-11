@@ -1,14 +1,2 @@
-# Ambiente de trabalho local (nunca publicar)
 skills/
 node_modules/
-.env
-.secrets/
-scripts/
-tool-results/
-upload/
-download/
-
-# Chaves de assinatura Android (nunca publicar)
-*.keystore
-*.jks
-keystore.properties
