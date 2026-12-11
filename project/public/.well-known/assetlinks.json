@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.cenamoz.music",
+      "sha256_cert_fingerprints": [
+        "0C:71:72:F3:1A:FD:02:88:39:68:65:8A:B7:E6:02:5B:20:09:F1:20:57:5B:1D:9E:75:FF:B4:03:2F:6D:8B:98"
+      ]
+    }
+  }
+]

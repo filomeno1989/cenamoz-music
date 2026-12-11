@@ -9,6 +9,7 @@ import { PlayerProvider, usePlayer } from './player-provider'
 import { CatalogProvider } from './catalog'
 import { PlaylistsProvider } from './playlists'
 import { NowPlayingScreen } from './now-playing'
+import { UpdatePopup } from './update-popup'
 import { HomeScreen, SearchScreen, LibraryScreen } from './screens'
 import { formatDuration } from '@/lib/tracks'
 
@@ -151,6 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ))}
               </nav>
               <PlayerFooter />
+              <UpdatePopup />
             </div>
           </PlaylistsProvider>
         </CatalogProvider>
