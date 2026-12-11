@@ -1,6 +1,6 @@
 # CenaMoz Music — O som é nosso
 
-Plataforma de streaming para descobrir e ouvir música original da cena moçambicana: catálogo público, reprodutor com fila, favoritos, e uma área administrativa para publicar faixas e capas.
+Plataforma de streaming para descobrir e ouvir música original da cena moçambicana: catálogo público, reprodutor com fila, favoritos, e uma área administrativa de acesso restrito (apenas login — sem registo público) para publicar faixas e capas.
 
 ## Stack
 
@@ -59,7 +59,24 @@ supabase-schema.sql  # RLS + função increment_plays (correr no SQL Editor)
    pnpm dev
    ```
 
-   Abra `http://localhost:3000` (biblioteca) e `/admin` (gestão).
+   Abra `http://localhost:3000` (biblioteca). A gestão de catálogo fica em `/admin` (acesso apenas por URL, entrada com e-mail e senha).
+
+## Deploy na Vercel
+
+O projeto é um app Next.js padrão e sobe na Vercel sem configurações extra:
+
+1. Acesse [vercel.com/new](https://vercel.com/new) e entre com a sua conta GitHub.
+2. Importe o repositório `cenamoz-music`.
+3. **Antes de clicar em Deploy**, adicione as variáveis de ambiente na secção *Environment Variables*. O build valida as chaves do Supabase na inicialização e **falha sem elas**:
+
+   | Variável | Onde obter |
+   | --- | --- |
+   | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
+   | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` | Cloudflare → R2 → Manage API Tokens |
+   | `NEXT_PUBLIC_R2_PUBLIC_URL` | Cloudflare → R2 → bucket → Public access (URL r2.dev) |
+
+4. Clique em **Deploy**. A partir daí, cada push na `main` publica automaticamente (os pushes noutras branches geram previews).
+5. No Supabase, adicione o domínio da Vercel em **Authentication → URL Configuration → Site URL** (e às *Redirect URLs*) para que a autenticação funcione no domínio de produção.
 
 ## Segurança
 

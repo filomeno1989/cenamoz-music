@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { ArrowLeft, CheckCircle2, Database, Disc3, Loader2, LockKeyhole, LogOut, Music, Trash2, UploadCloud, XCircle } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { formatDuration, formatDate, formatPlays, SUGGESTED_GENRES, type Track } from '@/lib/tracks'
 
 type Feedback = { kind: 'ok' | 'error'; message: string } | null
@@ -43,12 +43,10 @@ function keyFromUrl(url: string | null | undefined): string | null {
 export default function AdminPage() {
   const [session, setSession] = useState<Session | null>(null)
   const [checking, setChecking] = useState(true)
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [authError, setAuthError] = useState('')
-  const [authNotice, setAuthNotice] = useState('')
 
   // Formulário de upload
   const [title, setTitle] = useState('')
@@ -81,6 +79,7 @@ export default function AdminPage() {
 
   const loadCatalog = useCallback(async () => {
     setCatalogBusy(true)
+    if (!supabaseConfigured) { setCatalogBusy(false); return }
     const { data, error } = await supabase.from('tracks').select('*').order('created_at', { ascending: false })
     if (!error) setTracks((data ?? []) as Track[])
     setCatalogBusy(false)
@@ -94,17 +93,10 @@ export default function AdminPage() {
     event.preventDefault()
     setAuthBusy(true)
     setAuthError('')
-    setAuthNotice('')
-    const { error, data } = mode === 'login'
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password })
+    if (!supabaseConfigured) { setAuthBusy(false); setAuthError('O Supabase não está configurado neste ambiente — defina as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY.'); return }
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
     setAuthBusy(false)
-    if (error) { setAuthError(error.message); return }
-    if (mode === 'signup') {
-      if (data.session) { setSession(data.session); return }
-      setAuthNotice('Conta criada! Confirme o e-mail na sua caixa de entrada antes de entrar.')
-      setMode('login')
-    }
+    if (error) setAuthError(error.message)
   }
 
   const handleLogout = async () => {
@@ -200,20 +192,16 @@ export default function AdminPage() {
         <p className="admin-intro">Entre para gerir o catálogo e enviar faixas para a cena.</p>
         <div className="admin-card">
           <div className="admin-icon"><LockKeyhole size={24} /></div>
-          <h2>{mode === 'login' ? 'Entrar na administração' : 'Criar conta de gestor'}</h2>
+          <h2>Entrar na administração</h2>
           <form className="login-form" onSubmit={handleAuth}>
             <label className="field"><span>E-mail</span><input className="input" type="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="voce@exemplo.com" autoComplete="email" /></label>
-            <label className="field"><span>Senha</span><input className="input" type="password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+            <label className="field"><span>Senha</span><input className="input" type="password" required minLength={6} value={password} onChange={event => setPassword(event.target.value)} placeholder="A sua senha" autoComplete="current-password" /></label>
             {authError && <p className="feedback error"><XCircle size={15} /> {authError}</p>}
-            {authNotice && <p className="feedback ok"><CheckCircle2 size={15} /> {authNotice}</p>}
             <div className="login-actions">
-              <button className="primary-button" type="submit" disabled={authBusy}>{authBusy ? <Loader2 size={15} className="spin" /> : <LockKeyhole size={15} />}{mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
-              <button className="ghost-button" type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setAuthError(''); setAuthNotice('') }}>
-                {mode === 'login' ? 'Não tem conta? Criar agora' : 'Já tem conta? Entrar'}
-              </button>
+              <button className="primary-button" type="submit" disabled={authBusy}>{authBusy ? <Loader2 size={15} className="spin" /> : <LockKeyhole size={15} />}Entrar</button>
             </div>
           </form>
-          <p className="admin-hint">As contas são geridas pelo Supabase Auth. No primeiro acesso criado hoje, confirme o e-mail antes de entrar.</p>
+          <p className="admin-hint">Acesso reservado à gestão. O registo público está desativado — novas contas de gestor são criadas no painel do Supabase (Auth → Users).</p>
         </div>
       </div>
     )

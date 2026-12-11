@@ -14,6 +14,15 @@
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
+-- 0. Colunas opcionais de letra (para o ecrã "A Tocar Agora")
+--    lyrics: letra da faixa; suno_prompt: letra/prompt gerado no Suno.
+--    O ecrã mostra lyrics e, se vazia, suno_prompt. Seguras para rodar
+--    várias vezes (IF NOT EXISTS).
+-- ----------------------------------------------------------------------------
+alter table public.tracks add column if not exists lyrics text;
+alter table public.tracks add column if not exists suno_prompt text;
+
+-- ----------------------------------------------------------------------------
 -- 1. Segurança da tabela tracks (leitura pública, escrita autenticada)
 -- ----------------------------------------------------------------------------
 alter table public.tracks enable row level security;

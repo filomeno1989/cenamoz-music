@@ -11,18 +11,27 @@ const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY
 const bucketName = process.env.R2_BUCKET_NAME
 const publicBaseUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL
 
-if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !publicBaseUrl) {
-  throw new Error('Variáveis R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME e NEXT_PUBLIC_R2_PUBLIC_URL não configuradas no .env.local')
+/** Indica se as credenciais do R2 estão presentes (servidor/Vercel). Sem elas,
+ *  o build e o arranque da app continuam a funcionar — apenas os uploads falham
+ *  de forma controlada com 503. */
+export const r2Configured = Boolean(accountId && accessKeyId && secretAccessKey && bucketName && publicBaseUrl)
+
+export const R2_BUCKET = bucketName ?? ''
+export const R2_PUBLIC_BASE = (publicBaseUrl ?? 'https://r2-nao-configurado.invalid').replace(/\/$/, '')
+
+/** Cliente S3 criado de forma preguiçosa para não rebentar no import. */
+let r2Client: S3Client | null = null
+function getR2Client(): S3Client {
+  if (!r2Configured) throw new Error('R2 não configurado: faltam as variáveis R2_* no ambiente.')
+  if (!r2Client) {
+    r2Client = new S3Client({
+      region: 'auto',
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! },
+    })
+  }
+  return r2Client
 }
-
-export const R2_BUCKET = bucketName
-export const R2_PUBLIC_BASE = publicBaseUrl.replace(/\/$/, '')
-
-export const r2 = new S3Client({
-  region: 'auto',
-  endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-  credentials: { accessKeyId, secretAccessKey },
-})
 
 /** URL pública de um objeto dentro do bucket (prefixo deve ser audio/ ou covers/). */
 export function r2PublicUrl(key: string): string {
@@ -66,11 +75,11 @@ export function validateUpload(kind: UploadKind, filename: string, size: number)
 
 /** Envia o conteúdo para o bucket e devolve a URL pública final. */
 export async function uploadToR2(key: string, body: ArrayBuffer, contentType: string): Promise<void> {
-  await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, Body: new Uint8Array(body), ContentType: contentType }))
+  await getR2Client().send(new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, Body: new Uint8Array(body), ContentType: contentType }))
 }
 
 /** Remove um objeto do bucket (só aceita chaves dentro de audio/ ou covers/). */
 export async function deleteFromR2(key: string): Promise<void> {
   if (!/^(audio|covers)\//.test(key)) throw new Error('Chave fora dos prefixos permitidos.')
-  await r2.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: key }))
+  await getR2Client().send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: key }))
 }

@@ -9,7 +9,23 @@ export type Track = {
   plays: number
   audio_url: string
   cover_url: string | null
+  /** Letra da faixa (coluna opcional `lyrics` na tabela tracks). */
+  lyrics?: string | null
+  /** Prompt/letra gerada no Suno (coluna opcional `suno_prompt`) — usado como alternativa à letra. */
+  suno_prompt?: string | null
   created_at: string
+}
+
+/** Devolve a letra a exibir no "A Tocar Agora": lyrics, depois suno_prompt, ou vazio. */
+export function getLyrics(track: Pick<Track, 'lyrics' | 'suno_prompt'> | null | undefined): string {
+  const lyrics = (track?.lyrics ?? '').trim()
+  if (lyrics) return lyrics
+  return (track?.suno_prompt ?? '').trim()
+}
+
+/** Normaliza texto para busca: minúsculas, sem acentos e sem espaços extra. */
+export function normalizeText(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 }
 
 export function formatDuration(seconds: number | null | undefined): string {

@@ -1,12 +1,11 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowRight, AudioLines, Disc3, Heart, ListMusic, Music2, Pause, Play, Radio, Sparkles } from 'lucide-react'
-import { useShell } from './app-shell'
+import { ArrowDownRight, AudioLines, Disc3, Heart, ListMusic, Music2, Pause, Play, Radio, RotateCcw, Sparkles } from 'lucide-react'
+import { useShell } from './shell-context'
 import { usePlayer } from './player-provider'
-import { supabase } from '@/lib/supabase'
-import { formatDuration, formatPlays, type Track } from '@/lib/tracks'
+import { supabase, supabaseConfigured } from '@/lib/supabase'
+import { formatDuration, formatPlays, normalizeText, type Track } from '@/lib/tracks'
 
 const FILTERS = ['Tudo', 'Lançamentos', 'Mais ouvidas', 'Criadores', 'Gêneros'] as const
 type Filter = (typeof FILTERS)[number]
@@ -22,7 +21,7 @@ function TrackCard({ track, list }: { track: Track; list: Track[] }) {
       <div className="track-cover">
         {track.cover_url && !imgFailed
           ? <img src={track.cover_url} alt={`Capa de ${track.title}`} loading="lazy" onError={() => setImgFailed(true)} />
-          : <Disc3 size={30} aria-hidden />}
+          : <img src="/logo-cm.png" alt="" className="cover-fallback" aria-hidden />}
         <button className={active ? 'cover-play is-playing' : 'cover-play'} onClick={() => (isCurrent ? toggle() : playTrack(track, list))} aria-label={active ? `Pausar ${track.title}` : `Tocar ${track.title}`}>
           {active ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
         </button>
@@ -56,6 +55,11 @@ export function Discovery() {
   const [errorMessage, setErrorMessage] = useState('')
 
   useEffect(() => {
+    if (!supabaseConfigured) {
+      setStatus('error')
+      setErrorMessage('as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY não estão configuradas neste ambiente.')
+      return
+    }
     let active = true
     supabase.from('tracks').select('*').order('created_at', { ascending: false })
       .then(({ data, error }) => {
@@ -67,13 +71,15 @@ export function Discovery() {
     return () => { active = false }
   }, [])
 
-  const normalizedSearch = search.trim().toLowerCase()
+  // Busca instantânea: compara em tempo real, sem acentos nem maiúsculas,
+  // título + criador + género em simultâneo (o input filtra com onChange).
+  const matchesSearch = useMemo(() => {
+    const query = normalizeText(search)
+    if (!query) return tracks
+    return tracks.filter(track => [track.title, track.artist ?? '', track.genre ?? ''].some(field => normalizeText(field).includes(query)))
+  }, [tracks, search])
 
-  const matchesSearch = useMemo(() => (
-    normalizedSearch
-      ? tracks.filter(track => [track.title, track.artist ?? '', track.genre ?? ''].join(' ').toLowerCase().includes(normalizedSearch))
-      : tracks
-  ), [tracks, normalizedSearch])
+  const isSearching = normalizeText(search).length > 0
 
   const byCreated = matchesSearch // já vem ordenado por created_at desc do Supabase
   const byPlays = useMemo(() => [...matchesSearch].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0)), [matchesSearch])
@@ -94,37 +100,47 @@ export function Discovery() {
     .map(id => tracks.find(track => track.id === id))
     .filter((track): track is Track => Boolean(track))
 
+  // Atalho de player: arranca uma faixa aleatória com o catálogo inteiro como fila.
+  const playFromHero = () => {
+    if (tracks.length === 0) return
+    const start = Math.floor(Math.random() * tracks.length)
+    playTrack(tracks[start], tracks)
+  }
+
   const listView = filter === 'Tudo' ? byCreated : filter === 'Lançamentos' ? byCreated : byPlays
   const groupedView = filter === 'Criadores' || filter === 'Gêneros'
+  const noResults = isSearching && matchesSearch.length === 0
 
   return <div className="discovery">
     <div className="welcome"><div><span className="eyebrow"><span className="status-dot" /> A TUA MÚSICA, O TEU ESPAÇO</span><h1>Bem-vindo à sua cena<span>.</span></h1><p>Descubra, ouça e sinta o som que é nosso.</p></div><div className="welcome-date">{status === 'ready' && tracks.length > 0 ? `${tracks.length} FAIXAS NA CENA` : 'MÚSICA SEM FRONTEIRAS'} <AudioLines size={18} /></div></div>
-    <section className="hero" aria-labelledby="hero-title"><div className="hero-copy"><span className="hero-label"><span /> SOM ORIGINAL, SEMPRE</span><h2 id="hero-title">A nossa música.<br /><em>A nossa história.</em></h2><p>Um lugar para guardar as ideias, vozes e sons que nos conectam.</p><a className="hero-button" href="#descobrir">Explorar a biblioteca <ArrowRight size={16} /></a></div><div className="hero-index"><span>{status === 'ready' && tracks.length > 0 ? 'FEITO PARA OUVIR AGORA' : 'FEITO PARA OUVIR'}</span><AudioLines size={20} /></div></section>
+    <section className="hero" aria-labelledby="hero-title"><div className="hero-copy"><span className="hero-label"><span /> SOM ORIGINAL, SEMPRE</span><h2 id="hero-title">A nossa música.<br /><em>A nossa história.</em></h2><p>Um lugar para guardar as ideias, vozes e sons que nos conectam.</p><button className="hero-button" onClick={playFromHero} disabled={status !== 'ready' || tracks.length === 0}>{status === 'ready' && tracks.length > 0 ? 'Ouvir agora' : 'A sintonizar a cena'} <Play size={16} fill="currentColor" /></button></div><div className="hero-index"><span>{status === 'ready' && tracks.length > 0 ? 'FEITO PARA OUVIR AGORA' : 'FEITO PARA OUVIR'}</span><AudioLines size={20} /></div></section>
     <section id="descobrir" className="section"><div className="section-head"><div><div className="section-kicker">ENCONTRE O SEU SOM</div><h2>Descubra a sua próxima favorita</h2></div><span className="section-meta">A SUA BIBLIOTECA MUSICAL <ArrowDownRight size={17} /></span></div><div className="filter-row" role="group" aria-label="Filtrar biblioteca">{FILTERS.map(item => <button key={item} className={filter === item ? 'filter active-filter' : 'filter'} onClick={() => setFilter(item)} aria-pressed={filter === item}>{item}</button>)}</div>
 
       {status === 'error' && (
-        <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Não foi possível carregar o catálogo</h3><p>Erro do Supabase: {errorMessage}. Verifique se as políticas do SQL (supabase-schema.sql) já foram aplicadas.</p></div><Link href="/admin">Ir para administração <ArrowRight size={16} /></Link></div>
+        <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Não foi possível carregar o catálogo</h3><p>Erro do Supabase: {errorMessage}. Verifique a sua ligação e as políticas do SQL (supabase-schema.sql).</p></div><button className="ghost-button" onClick={() => window.location.reload()}>Tentar novamente <RotateCcw size={14} /></button></div>
+      )}
+
+      {status === 'loading' && (
+        <div className="library-empty"><span className="loading-logo"><img src="/logo-cm.png" alt="" /></span><div><h3>Sintonizando a cena...</h3><p>A carregar o catálogo do Supabase.</p></div></div>
       )}
 
       {status === 'ready' && tracks.length === 0 && (
-        <div className="library-empty" id="biblioteca"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>{normalizedSearch ? `Nenhum resultado para “${search}”` : 'A sua biblioteca começa aqui'}</h3><p>{normalizedSearch ? 'Ajuste a busca ou explore outra palavra.' : 'As suas músicas vão aparecer aqui assim que o catálogo estiver conectado.'}</p></div><Link href="/admin">Enviar a primeira faixa <ArrowRight size={16} /></Link></div>
+        <div className="library-empty" id="biblioteca"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>A sua biblioteca começa aqui</h3><p>As suas músicas vão aparecer aqui assim que o catálogo estiver conectado.</p></div></div>
       )}
 
-      {status === 'ready' && tracks.length > 0 && normalizedSearch && matchesSearch.length === 0 && (
-        <div className="library-empty" id="biblioteca"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado para “{search}”</h3><p>Procure pelo título, criador ou gênero.</p></div></div>
+      {status === 'ready' && tracks.length > 0 && noResults && (
+        <div className="library-empty" id="biblioteca"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado para “{search.trim()}”</h3><p>Procure pelo título, criador ou gênero — sem se preocupar com acentos ou maiúsculas.</p></div></div>
       )}
 
-      {status === 'ready' && tracks.length > 0 && (
+      {status === 'ready' && tracks.length > 0 && !noResults && (
         groupedView ? (
           groups.length > 0
             ? groups.map(([label, list]) => <GroupSection key={label} label={label} tracks={list} />)
-            : <div className="library-empty" id="biblioteca"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado para “{search}”</h3><p>Procure pelo título, criador ou gênero.</p></div></div>
+            : <div className="library-empty" id="biblioteca"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nada por aqui</h3><p>Escolha outro filtro ou limpe a busca para ver todo o catálogo.</p></div></div>
         ) : (
           <div className="track-grid" id="biblioteca">{listView.map(track => <TrackCard key={track.id} track={track} list={listView} />)}</div>
         )
       )}
-
-      {status === 'loading' && <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Sintonizando a cena...</h3><p>A carregar o catálogo do Supabase.</p></div></div>}
     </section>
     <div className="bottom-grid">
       <section className="mini-section" id="favoritas">

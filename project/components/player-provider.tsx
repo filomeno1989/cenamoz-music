@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { supabase, supabaseConfigured } from '@/lib/supabase'
 import type { Track } from '@/lib/tracks'
 
 type RepeatMode = 'off' | 'all' | 'one'
@@ -46,12 +46,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const currentRef = useRef<Track | null>(null)
   const queueRef = useRef<Track[]>([])
   const repeatRef = useRef<RepeatMode>('all')
+  const playingRef = useRef(false)
+  const volumeRef = useRef(1)
+  const mutedRef = useRef(false)
+  const playGestureRef = useRef(0)
   const [current, setCurrent] = useState<Track | null>(null)
   const [queue, setQueue] = useState<Track[]>([])
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [volume, setVolumeState] = useState(0.8)
+  const [volume, setVolumeState] = useState(1)
   const [muted, setMuted] = useState(false)
   const [shuffle, setShuffle] = useState(false)
   const [repeat, setRepeat] = useState<RepeatMode>('all')
@@ -61,20 +65,31 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   currentRef.current = current
   queueRef.current = queue
   repeatRef.current = repeat
+  playingRef.current = playing
+  volumeRef.current = volume
+  mutedRef.current = muted
 
   // Hidratação: favoritos e volume vindos do localStorage (evita divergência SSR).
+  // IMPORTANTE (bug do mute no telemóvel): um valor guardado de 0 ou inválido é
+  // ignorado — o som arranca sempre audível (100%) e nunca mutado.
   useEffect(() => {
     try {
       const savedFavorites = JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? '[]')
       if (Array.isArray(savedFavorites)) setFavorites(savedFavorites.filter(item => typeof item === 'string'))
       const savedVolume = Number(localStorage.getItem(VOLUME_KEY))
-      if (Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 1) setVolumeState(savedVolume)
+      if (Number.isFinite(savedVolume) && savedVolume > 0 && savedVolume <= 1) setVolumeState(savedVolume)
+      else localStorage.removeItem(VOLUME_KEY)
     } catch { /* localStorage indisponível: segue com valores padrão */ }
   }, [])
 
   // Volume aplicado ao elemento de áudio sempre que muda.
+  // audio.muted fica SEMPRE false: o silêncio é feito via volume, para que os
+  // botões físicos do telemóvel e o elemento de mídia nunca fiquem "presos no mudo".
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = muted ? 0 : volume
+    const audio = audioRef.current
+    if (!audio) return
+    audio.muted = false
+    audio.volume = muted ? 0 : volume
   }, [volume, muted])
 
   const setVolume = useCallback((value: number) => {
@@ -96,14 +111,35 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
+  /** Garante áudio audível antes de cada reprodução (Safari/Chrome mobile). */
+  const ensureAudible = useCallback(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.muted = false
+    const effective = mutedRef.current ? 0 : volumeRef.current
+    if (playGestureRef.current === 0 && effective === 0) {
+      // Primeiro toque em Play: ignora qualquer estado mudo herdado — arranca a 100%.
+      setMuted(false)
+      setVolumeState(1)
+      audio.volume = 1
+    } else {
+      audio.volume = effective > 0 ? effective : 0
+    }
+    playGestureRef.current += 1
+  }, [])
+
   const startTrack = useCallback((track: Track) => {
     setCurrent(track)
     setPlaying(true)
     setProgress(0)
-    // Conta a reprodução no Supabase (silencioso se o RPC ainda não existir).
-    supabase.rpc('increment_plays', { track_id: track.id }).then(({ error }) => {
-      if (error) console.warn('increment_plays indisponível:', error.message)
-    })
+    setDuration(0)
+    // Conta a reprodução no Supabase (silencioso se o RPC não existir ou o
+    // ambiente não estiver configurado). Um único incremento por troca de faixa.
+    if (supabaseConfigured) {
+      supabase.rpc('increment_plays', { track_id: track.id }).then(({ error }) => {
+        if (error) console.warn('increment_plays indisponível:', error.message)
+      })
+    }
   }, [])
 
   const playTrack = useCallback((track: Track, list?: Track[]) => {
@@ -141,14 +177,25 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [jumpTo])
 
   const toggle = useCallback(() => {
-    if (currentRef.current) setPlaying(value => !value)
-  }, [])
+    const audio = audioRef.current
+    if (!currentRef.current || !audio) return
+    ensureAudible()
+    if (playingRef.current) {
+      audio.pause()
+      setPlaying(false)
+    } else {
+      setPlaying(true)
+      // Chama play() no gesto: necessário para desbloquear o áudio no iOS/Safari.
+      audio.play().catch(() => setPlaying(false))
+    }
+  }, [ensureAudible])
 
   const seek = useCallback((seconds: number) => {
     const audio = audioRef.current
-    if (!audio) return
-    audio.currentTime = seconds
-    setProgress(seconds)
+    if (!audio || !Number.isFinite(seconds)) return
+    const total = Number.isFinite(audio.duration) ? audio.duration : seconds
+    audio.currentTime = Math.min(Math.max(0, seconds), Math.max(0, total - 0.1))
+    setProgress(audio.currentTime)
   }, [])
 
   const toggleShuffle = useCallback(() => setShuffle(value => !value), [])
@@ -163,9 +210,48 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.src = current.audio_url
       audio.load()
     }
-    if (playing) audio.play().catch(() => setPlaying(false))
-    else audio.pause()
-  }, [current, playing])
+    if (playing) {
+      ensureAudible()
+      audio.play().catch(() => setPlaying(false))
+    } else {
+      audio.pause()
+    }
+  }, [current, playing, ensureAudible])
+
+  // Comportamento de player nativo: o título da aba acompanha a faixa atual.
+  useEffect(() => {
+    document.title = current ? `${current.title} · CenaMoz Music` : 'CenaMoz Music — O som é nosso'
+  }, [current])
+
+  // Media Session: metadados e controlos no ecrã bloqueado e nas teclas de media.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+    const session = navigator.mediaSession
+    if (current) {
+      session.metadata = new MediaMetadata({
+        title: current.title,
+        artist: current.artist ?? 'Artista desconhecido',
+        album: 'CenaMoz Music',
+        artwork: current.cover_url ? [{ src: current.cover_url, sizes: '512x512' }] : [{ src: '/logo-cm.png', sizes: '512x512' }],
+      })
+    }
+    try { session.setActionHandler('play', () => setPlaying(true)) } catch { /* ação não suportada */ }
+    try { session.setActionHandler('pause', () => setPlaying(false)) } catch { /* ação não suportada */ }
+    try { session.setActionHandler('previoustrack', () => prev()) } catch { /* ação não suportada */ }
+    try { session.setActionHandler('nexttrack', () => next()) } catch { /* ação não suportada */ }
+    return () => {
+      try { session.setActionHandler('play', null) } catch { /* ignora */ }
+      try { session.setActionHandler('pause', null) } catch { /* ignora */ }
+      try { session.setActionHandler('previoustrack', null) } catch { /* ignora */ }
+      try { session.setActionHandler('nexttrack', null) } catch { /* ignora */ }
+    }
+  }, [current, prev, next])
+
+  // Estado de reprodução refletido no sistema (ecrã bloqueado, teclas de media).
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+    navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
+  }, [playing])
 
   const handleEnded = useCallback(() => {
     const audio = audioRef.current
@@ -173,6 +259,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const index = list.findIndex(item => item.id === currentRef.current?.id)
     if (repeatRef.current === 'one' && audio) { audio.currentTime = 0; audio.play().catch(() => {}); return }
     if (repeatRef.current === 'off' && index === list.length - 1) { setPlaying(false); return }
+    if (list.length <= 1 && audio) { audio.currentTime = 0; audio.play().catch(() => setPlaying(false)); return }
     next()
   }, [next])
 
@@ -188,6 +275,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
         onEnded={handleEnded}
+        onError={() => setPlaying(false)}
       />
     </PlayerContext.Provider>
   )
