@@ -1,0 +1,97 @@
+name: Build APK do CenaMoz Music
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositório
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Garantir componentes do Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null 2>&1 || true
+
+      - name: Restaurar keystore de assinatura (dos segredos)
+        env:
+          CM_KEYSTORE: ${{ secrets.CM_KEYSTORE }}
+        run: |
+          printf '%s' "$CM_KEYSTORE" | base64 -d > android/cenamoz-release.keystore
+          echo "CM_KEYSTORE_PATH=$PWD/android/cenamoz-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Ler versão do aplicativo
+        id: ver
+        run: |
+          VERSION=$(sed -n "s/.*versionName ['\"]\\([^'\"]*\\)['\"].*/\\1/p" android/app/build.gradle | head -1)
+          echo "versão detetada: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar APK (release assinado)
+        env:
+          CM_KEYSTORE_PASSWORD: ${{ secrets.CM_KEYSTORE_PASSWORD }}
+          CM_KEY_ALIAS: ${{ secrets.CM_KEY_ALIAS }}
+          CM_KEY_PASSWORD: ${{ secrets.CM_KEY_PASSWORD }}
+        run: gradle -p android assembleRelease --no-daemon
+
+      - name: Organizar ficheiros do APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/CenaMoz-Music-${{ steps.ver.outputs.version }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/CenaMoz-Music.apk"
+
+      - name: Gerar notas da release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          with open('public/updates/versions.json') as fh:
+              data = json.load(fh)
+          latest = data['latest']
+          labels = {'novidade': 'Novidades', 'melhoria': 'Melhorias', 'seguranca': 'Segurança', 'correcao': 'Correções'}
+          lines = ['CenaMoz Music v' + latest['version'], '', 'Atualização de ' + latest['date'], '']
+          for k, label in labels.items():
+              items = [n['text'] for n in latest['notes'] if n['type'] == k]
+              if items:
+                  lines.append(label + ':')
+                  lines += ['- ' + t for t in items]
+                  lines.append('')
+          with open('release-notes.md', 'w') as fh:
+              fh.write('\n'.join(lines))
+          PYEOF
+
+      - name: Publicar release no GitHub
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: CenaMoz Music v${{ steps.ver.outputs.version }}
+          body_path: release-notes.md
+          files: out/CenaMoz-Music.apk
+
+      - name: Guardar artefacto do APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CenaMoz-Music-APK
+          path: out/CenaMoz-Music-*.apk

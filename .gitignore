@@ -1,2 +1,24 @@
+# Ambiente de trabalho local (nunca publicar)
 skills/
+scripts/
+tool-results/
+upload/
+download/
+.secrets/
+db/
+
+# Dependências e builds locais
 node_modules/
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# Credenciais (nunca publicar)
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+keystore.properties
