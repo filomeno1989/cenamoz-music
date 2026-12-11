@@ -49,6 +49,15 @@ android {
 }
 
 dependencies {
+    // Evita duplicação de classes: kotlin-stdlib 1.8+ já inclui o conteúdo do jdk7/jdk8
+    constraints {
+        implementation('org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22') {
+            because 'kotlin-stdlib 1.8.22 já inclui o conteúdo do jdk7'
+        }
+        implementation('org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22') {
+            because 'kotlin-stdlib 1.8.22 já inclui o conteúdo do jdk8'
+        }
+    }
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.browser:browser:1.8.0'
