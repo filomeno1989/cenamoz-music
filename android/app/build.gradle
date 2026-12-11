@@ -10,8 +10,12 @@ android {
         applicationId 'com.cenamoz.music'
         minSdk 23
         targetSdk 34
-        versionCode 2
-        versionName '1.0.1'
+        versionCode 3
+        versionName '1.1.0'
+        // Chaves públicas do Supabase (a anon key é pública por design; o acesso
+        // é governado por RLS). Usadas pelo Worker de notificações de música nova.
+        buildConfigField 'String', 'SUPABASE_URL', '"https://fnmnouctgshewwrjomit.supabase.co"'
+        buildConfigField 'String', 'SUPABASE_ANON_KEY', '"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZubW5vdWN0Z3NoZXd3cmpvbWl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjQxMzAsImV4cCI6MjExMjQ0MDEzMH0.j8uBnHRzqO6Q5rDXk4R2OGvSFfQLrNsgt7NzUid72Tk"'
     }
 
     buildFeatures {
@@ -58,8 +62,8 @@ dependencies {
             because 'kotlin-stdlib 1.8.22 já inclui o conteúdo do jdk8'
         }
     }
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'androidx.browser:browser:1.8.0'
     implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.media:media:1.7.0'
+    implementation 'androidx.work:work-runtime:2.9.1'
 }

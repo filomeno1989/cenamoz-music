@@ -1,15 +1,26 @@
 {
   "latest": {
-    "version": "1.0.1",
-    "apkVersion": "1.0.1",
+    "version": "1.1.0",
+    "apkVersion": "1.1.0",
     "date": "2026-12-11",
     "downloadUrl": "https://github.com/filomeno1989/cenamoz-music/releases/latest/download/CenaMoz-Music.apk",
     "notes": [
-      { "type": "correcao", "text": "O aplicativo agora abre em ecrã cheio, sem barra de endereço do navegador" },
-      { "type": "seguranca", "text": "Verificação de ligação segura entre o aplicativo e o site oficial corrigida" }
+      { "type": "novidade", "text": "Notificações quando entra música nova no catálogo" },
+      { "type": "novidade", "text": "Mini-player no ecrã bloqueado: retomar, pausar, avançar e voltar faixa" },
+      { "type": "correcao", "text": "Botão voltar pede confirmação: pressione duas vezes para sair do aplicativo" },
+      { "type": "correcao", "text": "Reabrir o aplicativo retoma a música de onde parou, sem recomeçar" },
+      { "type": "melhoria", "text": "Aplicativo Android nativo: reprodução e controlos mais estáveis" }
     ]
   },
   "history": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-11",
+      "notes": [
+        { "type": "correcao", "text": "O aplicativo agora abre em ecrã cheio, sem barra de endereço do navegador" },
+        { "type": "seguranca", "text": "Verificação de ligação segura entre o aplicativo e o site oficial corrigida" }
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-12-11",

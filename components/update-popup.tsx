@@ -138,11 +138,7 @@ export function UpdatePopup() {
           </button>
           <button className="update-ghost" onClick={dismiss}>Mais tarde</button>
         </div>
-        <p className="update-hint">
-          {needsApk
-            ? 'Descarregue o novo APK e abra o ficheiro para instalar. As novidades do site já chegam automaticamente ao abrir o aplicativo.'
-            : 'As novidades já estão ativas nesta versão, sem precisar instalar nada.'}
-        </p>
+        {needsApk && <p className="update-hint">Descarregue o novo APK e abra o ficheiro para instalar.</p>}
       </div>
     </div>
   )

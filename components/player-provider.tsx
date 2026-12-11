@@ -41,6 +41,15 @@ export function usePlayer(): PlayerContextValue {
 const FAVORITES_KEY = 'cenamoz:favorites'
 const VOLUME_KEY = 'cenamoz:volume'
 
+declare global {
+  interface Window {
+    /** Ponte nativa do APK: recebe comandos da notificação de mídia. */
+    __cmNativeCommand?: (cmd: string) => void
+    /** Interface injetada pelo WebView Android (addJavascriptInterface). */
+    CenaMozNative?: { onPlayback: (payload: string) => void }
+  }
+}
+
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const currentRef = useRef<Track | null>(null)
@@ -252,6 +261,33 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
   }, [playing])
+
+  // Ponte com o aplicativo Android: expõe comandos da notificação de mídia
+  // (play/pause/anterior/próxima) e envia o estado do player ao código nativo,
+  // que mantém a MediaSession e o mini-player do ecrã bloqueado.
+  useEffect(() => {
+    window.__cmNativeCommand = (cmd: string) => {
+      if (cmd === 'play') setPlaying(true)
+      else if (cmd === 'pause') setPlaying(false)
+      else if (cmd === 'toggle') setPlaying(value => !value)
+      else if (cmd === 'next') next()
+      else if (cmd === 'prev') prev()
+    }
+    return () => { delete window.__cmNativeCommand }
+  }, [next, prev])
+
+  useEffect(() => {
+    const native = window.CenaMozNative
+    if (!native || typeof native.onPlayback !== 'function' || !current) return
+    const payload = JSON.stringify({
+      playing,
+      title: current.title,
+      artist: current.artist ?? 'Artista desconhecido',
+      cover: current.cover_url ?? '',
+      duration: Math.round((duration || current.duration || 0) * 1000),
+    })
+    try { native.onPlayback(payload) } catch { /* ponte indisponível */ }
+  }, [current, playing, duration])
 
   const handleEnded = useCallback(() => {
     const audio = audioRef.current
