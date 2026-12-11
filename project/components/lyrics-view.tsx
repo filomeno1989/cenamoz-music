@@ -1,29 +1,36 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronsDown, Music4 } from 'lucide-react'
+import { ChevronsDown, Music4, Sparkles } from 'lucide-react'
 import { isSectionLabel, parseLrc, sectionLabelText } from '@/lib/lrc'
 
 type LyricsViewProps = {
-  lyrics: string
-  progress: number
+  fallbackLyrics: string
+  title: string
+  artist: string | null
   duration: number
+  progress: number
   playing: boolean
   seek: (seconds: number) => void
 }
+
+type RemoteLyrics = { synced: string | null; plain: string | null }
 
 /** Intervalo (ms) em que um scroll manual do utilizador suspende a rolagem automática. */
 const USER_SCROLL_GRACE_MS = 3500
 
 /**
- * Letra do "A Tocar Agora" com dois modos automáticos:
+ * Letra do "A Tocar Agora" — escolhe o modo automaticamente:
  *  - LRC ([mm:ss.xx]): sincroniza com o áudio, destaca a linha atual, faz
  *    auto-scroll suave até ela e permite clicar numa linha para saltar;
  *  - Texto simples: etiquetas de secção estilizadas (INTRO, VERSO, CORO...),
  *    rolagem automática proporcional ao progresso e toque na letra para pausar.
+ * Se a faixa não tem letra guardada, procura grátis no LRCLIB (/api/lyrics).
  */
-export function LyricsView({ lyrics, progress, duration, playing, seek }: LyricsViewProps) {
+export function LyricsView({ fallbackLyrics, title, artist, duration, progress, playing, seek }: LyricsViewProps) {
   const [autoScroll, setAutoScroll] = useState(true)
+  const [remote, setRemote] = useState<RemoteLyrics | null>(null)
+  const [remoteState, setRemoteState] = useState<'idle' | 'loading' | 'done'>('idle')
   const containerRef = useRef<HTMLDivElement | null>(null)
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([])
   const userScrollAtRef = useRef(0)
@@ -34,8 +41,38 @@ export function LyricsView({ lyrics, progress, duration, playing, seek }: Lyrics
   durationRef.current = duration
   playingRef.current = playing
 
-  const lrc = useMemo(() => parseLrc(lyrics), [lyrics])
-  const plainLines = useMemo(() => (lrc ? [] : lyrics.split(/\r?\n/)), [lrc, lyrics])
+  const hasLocal = fallbackLyrics.trim().length > 0
+  const trackKey = `${title}|${artist ?? ''}`
+
+  // Busca automática no LRCLIB quando a faixa não tem letra guardada.
+  useEffect(() => {
+    setRemote(null)
+    if (hasLocal || !title.trim()) { setRemoteState('idle'); return }
+    let active = true
+    setRemoteState('loading')
+    const params = new URLSearchParams({ title: title.trim() })
+    const artistName = (artist ?? '').trim()
+    if (artistName && artistName !== 'Artista desconhecido') params.set('artist', artistName)
+    fetch(`/api/lyrics?${params.toString()}`)
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((data: Partial<RemoteLyrics>) => {
+        if (!active) return
+        setRemote({
+          synced: typeof data.synced === 'string' && data.synced.trim() ? data.synced : null,
+          plain: typeof data.plain === 'string' && data.plain.trim() ? data.plain : null,
+        })
+        setRemoteState('done')
+      })
+      .catch(() => { if (active) setRemoteState('done') })
+    return () => { active = false }
+  }, [hasLocal, trackKey, title, artist])
+
+  const local = useMemo(() => parseLrc(fallbackLyrics), [fallbackLyrics])
+  const remoteLrc = useMemo(() => parseLrc(remote?.synced ?? ''), [remote])
+  const lrc = local ?? remoteLrc
+  const plainText = lrc ? '' : (hasLocal ? fallbackLyrics : (remote?.plain ?? ''))
+  const plainLines = useMemo(() => (lrc ? [] : plainText.split(/\r?\n/)), [lrc, plainText])
+  const fromRemote = !local && remoteState === 'done' && Boolean(lrc || plainText.trim())
 
   // Índice da linha LRC ativa: a última com tempo <= progresso do áudio.
   const activeIndex = useMemo(() => {
@@ -83,16 +120,38 @@ export function LyricsView({ lyrics, progress, duration, playing, seek }: Lyrics
     return () => cancelAnimationFrame(frame)
   }, [lrc, autoScroll])
 
-  // Nova letra (faixa trocada): limpa as refs das linhas e volta ao topo.
+  // Nova faixa: limpa as refs das linhas e volta ao topo.
   useEffect(() => {
     lineRefs.current = []
     containerRef.current?.scrollTo({ top: 0 })
-  }, [lyrics])
+  }, [trackKey])
 
   const markUserScroll = () => { userScrollAtRef.current = Date.now() }
 
+  if (!lrc && plainText.trim().length === 0) {
+    if (remoteState === 'loading') {
+      return (
+        <div className="np-panel-empty">
+          <span className="loading-logo"><img src="/logo-cm.png" alt="" /></span>
+          <strong>A procurar a letra no LRCLIB...</strong>
+          <p>Base aberta e gratuita de letras sincronizadas — sem conta e sem custo.</p>
+        </div>
+      )
+    }
+    return (
+      <div className="np-panel-empty">
+        <Music4 size={20} />
+        <strong>Letra não disponível para esta faixa</strong>
+        <p>Nem guardada nem no LRCLIB. Adicione ou sincronize a letra no painel do criador (/admin) — depois volte aqui.</p>
+      </div>
+    )
+  }
+
   return (
     <div className="np-lyrics-wrap">
+      {fromRemote && (
+        <span className="np-lyrics-source"><Sparkles size={11} /> {lrc ? 'Sincronizada · LRCLIB' : 'Letra · LRCLIB'}</span>
+      )}
       <button
         type="button"
         className={autoScroll ? 'np-autoscroll is-on' : 'np-autoscroll'}

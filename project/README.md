@@ -91,3 +91,7 @@ O projeto é um app Next.js padrão e sobe na Vercel sem configurações extra:
 - O contador de reproduções usa a RPC `increment_plays` (segura para visitantes anônimos).
 - Favoritos e volume ficam no `localStorage` do navegador.
 - A letra no ecrã "A Tocar Agora" lê as colunas `lyrics` ou `suno_prompt` da tabela `tracks` e deteta automaticamente o formato: **LRC sincronizado** (`[mm:ss]`/`[mm:ss.xx]`, linha ativa destacada, auto-scroll centrado e clique numa linha para saltar para esse segundo) ou **texto simples** (etiquetas INTRO, VERSO, PRÉ-CORO, CORO, PONTE, OUTRO estilizadas, quebras preservadas e rolagem automática proporcional ao progresso — tocar na letra pausa/retoma).
+- Se a faixa não tem letra guardada, o app procura **grátis no LRCLIB** (`app/api/lyrics` — proxy sem chave de API) e mostra o selo "Sincronizada · LRCLIB".
+- O app é dividido em **ecrãs** (Início com carrosséis, Buscar, Biblioteca com favoritas e playlists locais), com tabs no telemóvel e sidebar no desktop.
+- As **playlists** são locais (`localStorage`, sem conta): criar em Biblioteca, guardar faixas pelo botão + em qualquer lista.
+- No **painel `/admin`** cada faixa tem botão Editar: metadados, importação de letra do LRCLIB e um **sincronizador LRC** integrado (ouça a faixa e marque cada linha — gera os timestamps sem sair do CenaMoz).

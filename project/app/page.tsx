@@ -1,5 +1,4 @@
-import { Discovery } from '@/components/discovery'
-
 export default function Page() {
-  return <Discovery />
+  // Os ecrãs (Início / Buscar / Biblioteca) são renderizados pelo AppShell.
+  return null
 }

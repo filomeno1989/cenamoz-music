@@ -3,8 +3,10 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { ArrowLeft, CheckCircle2, Database, Disc3, Loader2, LockKeyhole, LogOut, Music, Trash2, UploadCloud, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Database, Disc3, Loader2, LockKeyhole, LogOut, Music, Pencil, Trash2, UploadCloud, XCircle } from 'lucide-react'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
+import { useCatalog } from '@/components/catalog'
+import { TrackEditDialog } from '@/components/track-edit-dialog'
 import { formatDuration, formatDate, formatPlays, SUGGESTED_GENRES, type Track } from '@/lib/tracks'
 
 type Feedback = { kind: 'ok' | 'error'; message: string } | null
@@ -64,6 +66,10 @@ export default function AdminPage() {
   // Catálogo
   const [tracks, setTracks] = useState<Track[]>([])
   const [catalogBusy, setCatalogBusy] = useState(false)
+  // Diálogo de edição de faixa (metadados + letra + sincronizador LRC)
+  const [editing, setEditing] = useState<Track | null>(null)
+  // Recarrega o catálogo partilhado pelos ecrãs públicos após uma edição.
+  const { reload: reloadPublicCatalog } = useCatalog()
 
   useEffect(() => {
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
@@ -261,7 +267,12 @@ export default function AdminPage() {
                     <td>{formatDuration(track.duration)}</td>
                     <td>{formatPlays(track.plays)}</td>
                     <td>{formatDate(track.created_at)}</td>
-                    <td><button className="delete-button" onClick={() => handleDelete(track)} aria-label={`Remover ${track.title}`}><Trash2 size={15} /></button></td>
+                    <td>
+                      <div className="row-actions">
+                        <button className="delete-button" onClick={() => setEditing(track)} aria-label={`Editar ${track.title}`}><Pencil size={15} /></button>
+                        <button className="delete-button" onClick={() => handleDelete(track)} aria-label={`Remover ${track.title}`}><Trash2 size={15} /></button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -270,6 +281,19 @@ export default function AdminPage() {
         )}
         {catalogBusy && <p className="admin-hint">A sincronizar o catálogo...</p>}
       </div>
+
+      {editing && (
+        <TrackEditDialog
+          track={editing}
+          onClose={() => setEditing(null)}
+          onSaved={message => {
+            setEditing(null)
+            setFeedback({ kind: 'ok', message })
+            loadCatalog()
+            reloadPublicCatalog()
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -1,12 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { useState } from 'react'
-import { Heart, House, LibraryBig, ListMusic, Moon, Music2, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sun, Volume2, VolumeX, X } from 'lucide-react'
-import { ShellContext, useShell } from './shell-context'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { Heart, House, LibraryBig, ListMusic, Moon, Music2, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sun, Volume2, VolumeX } from 'lucide-react'
+import { ShellContext, useShell, type ScreenTab } from './shell-context'
 import { PlayerProvider, usePlayer } from './player-provider'
+import { CatalogProvider } from './catalog'
+import { PlaylistsProvider } from './playlists'
 import { NowPlaying } from './now-playing'
+import { HomeScreen, SearchScreen, LibraryScreen } from './screens'
 import { formatDuration } from '@/lib/tracks'
 
 function PlayerFooter() {
@@ -71,61 +74,89 @@ function PlayerFooter() {
   )
 }
 
+const TABS: Array<{ id: ScreenTab; label: string; icon: React.ReactNode }> = [
+  { id: 'inicio', label: 'Início', icon: <House size={19} /> },
+  { id: 'buscar', label: 'Buscar', icon: <Search size={19} /> },
+  { id: 'biblioteca', label: 'Biblioteca', icon: <LibraryBig size={19} /> },
+]
+
+/** Cada ecrã tem o seu conteúdo: Início (carrosséis), Buscar, Biblioteca (favoritas + playlists). */
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const [search, setSearch] = useState('')
+  const [tab, setTabState] = useState<ScreenTab>('inicio')
   const [light, setLight] = useState(false)
   const [nowPlayingOpen, setNowPlaying] = useState(false)
   const pathname = usePathname()
+  const router = useRouter()
+  const isAdmin = pathname === '/admin'
 
-  const focusSearch = () => {
-    const input = document.getElementById('global-search') as HTMLInputElement | null
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    input?.focus({ preventScroll: true })
-    input?.select()
+  const setTab = (next: ScreenTab) => {
+    if (pathname !== '/') router.push('/')
+    setTabState(next)
   }
 
+  // Cada tab abre no topo, como num app nativo.
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [tab])
+
   return (
-    <ShellContext.Provider value={{ search, setSearch, nowPlayingOpen, setNowPlaying }}>
+    <ShellContext.Provider value={{ activeTab: tab, setTab, nowPlayingOpen, setNowPlaying }}>
       <PlayerProvider>
-        <div className={light ? 'app-shell light' : 'app-shell'}>
-          <aside className="sidebar">
-            <Link href="/" className="brand" aria-label="CenaMoz Music, página inicial"><span className="brand-mark"><img src="/logo-cm.png" alt="Logotipo CM do CenaMoz Music" className="brand-logo" /></span><span>CenaMoz <strong>Music</strong><small>O SOM É NOSSO</small></span></Link>
-            <div className="nav-label">MENU PRINCIPAL</div>
-            <nav aria-label="Navegação principal" className="nav-list">
-              <Link href="/" className={pathname === '/' ? 'nav-link active' : 'nav-link'}><House size={18} /> Início</Link>
-              <Link href="/#descobrir" className="nav-link"><LibraryBig size={18} /> Descobrir</Link>
-              <Link href="/#biblioteca" className="nav-link"><Music2 size={18} /> Minha biblioteca</Link>
-            </nav>
-            <div className="sidebar-divider" />
-            <div className="nav-label">SUA COLEÇÃO</div>
-            <nav aria-label="Sua coleção" className="nav-list">
-              <Link href="/#favoritas" className="nav-link"><Heart size={18} /> Músicas favoritas</Link>
-              <Link href="/#playlists" className="nav-link"><ListMusic size={18} /> Minhas playlists</Link>
-            </nav>
-            <div className="side-bottom"><div className="side-note"><div className="side-note-icon"><Music2 size={18} /></div><strong>Feito para a nossa cena.</strong><p>Um espaço para as histórias que merecem ser ouvidas.</p></div></div>
-          </aside>
-          <div className="main-column">
-            <header className="topbar">
-              <div className="mobile-brand"><span className="brand-mark"><img src="/logo-cm.png" alt="Logotipo CM do CenaMoz Music" className="brand-logo" /></span><strong>CenaMoz <span>Music</span></strong></div>
-              <label className="search-box">
-                <Search size={18} />
-                <span className="sr-only">Buscar por música ou criador</span>
-                <input id="global-search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar música, criador..." autoComplete="off" enterKeyHint="search" />
-                {search && <button className="search-clear" onClick={() => setSearch('')} aria-label="Limpar busca"><X size={15} /></button>}
-              </label>
-              <div className="top-actions"><span className="top-caption">O seu som, do seu jeito.</span><button className="icon-button" onClick={() => setLight(!light)} aria-label={light ? 'Ativar modo escuro' : 'Ativar modo claro'} title={light ? 'Ativar modo escuro' : 'Ativar modo claro'}>{light ? <Moon size={18} /> : <Sun size={18} />}</button></div>
-            </header>
-            <main className="content">{children}</main>
-          </div>
-          <nav className="mobile-nav" aria-label="Navegação do aplicativo">
-            <Link href="/"><House size={19} /><span>Início</span></Link>
-            <button onClick={focusSearch} aria-label="Buscar música"><Search size={19} /><span>Buscar</span></button>
-            <Link href="/#favoritas"><Heart size={19} /><span>Favoritos</span></Link>
-            <Link href="/#playlists"><ListMusic size={19} /><span>Playlists</span></Link>
-          </nav>
-          <PlayerFooter />
-          <NowPlaying />
-        </div>
+        <CatalogProvider>
+          <PlaylistsProvider>
+            <div className={light ? 'app-shell light' : 'app-shell'}>
+              <aside className="sidebar">
+                <Link href="/" className="brand" aria-label="CenaMoz Music, página inicial"><span className="brand-mark"><img src="/logo-cm.png" alt="Logotipo CM do CenaMoz Music" className="brand-logo" /></span><span>CenaMoz <strong>Music</strong><small>O SOM É NOSSO</small></span></Link>
+                <div className="nav-label">MENU PRINCIPAL</div>
+                <nav aria-label="Navegação principal" className="nav-list">
+                  {TABS.map(item => (
+                    <button key={item.id} className={tab === item.id ? 'nav-link active' : 'nav-link'} onClick={() => setTab(item.id)} aria-current={tab === item.id && !isAdmin ? 'page' : undefined}>
+                      {item.icon} {item.label}
+                    </button>
+                  ))}
+                </nav>
+                <div className="sidebar-divider" />
+                <div className="nav-label">SUA COLEÇÃO</div>
+                <nav aria-label="Sua coleção" className="nav-list">
+                  <button className={tab === 'biblioteca' ? 'nav-link active' : 'nav-link'} onClick={() => setTab('biblioteca')}><Heart size={18} /> Músicas favoritas</button>
+                  <button className={tab === 'biblioteca' ? 'nav-link active' : 'nav-link'} onClick={() => setTab('biblioteca')}><ListMusic size={18} /> Minhas playlists</button>
+                </nav>
+                <div className="side-bottom">
+                  <div className="side-tools">
+                    <Link href="/admin" className="nav-link"><Music2 size={18} /> Painel do criador</Link>
+                    <button className="icon-button" onClick={() => setLight(!light)} aria-label={light ? 'Ativar modo escuro' : 'Ativar modo claro'} title={light ? 'Ativar modo escuro' : 'Ativar modo claro'}>{light ? <Moon size={17} /> : <Sun size={17} />}</button>
+                  </div>
+                  <div className="side-note"><div className="side-note-icon"><Music2 size={18} /></div><strong>Feito para a nossa cena.</strong><p>Um espaço para as histórias que merecem ser ouvidas.</p></div>
+                </div>
+              </aside>
+              <div className="main-column">
+                <header className="topbar">
+                  <div className="mobile-brand"><span className="brand-mark"><img src="/logo-cm.png" alt="Logotipo CM do CenaMoz Music" className="brand-logo" /></span><strong>CenaMoz <span>Music</span></strong></div>
+                  <div className="top-actions"><button className="icon-button" onClick={() => setLight(!light)} aria-label={light ? 'Ativar modo escuro' : 'Ativar modo claro'}>{light ? <Moon size={18} /> : <Sun size={18} />}</button></div>
+                </header>
+                <main className="content">
+                  {isAdmin
+                    ? children
+                    : (
+                        <>
+                          {tab === 'inicio' && <HomeScreen />}
+                          {tab === 'buscar' && <SearchScreen />}
+                          {tab === 'biblioteca' && <LibraryScreen />}
+                        </>
+                      )}
+                </main>
+              </div>
+              <nav className="mobile-nav" aria-label="Navegação do aplicativo">
+                {TABS.map(item => (
+                  <button key={item.id} className={tab === item.id && !isAdmin ? 'is-active' : ''} onClick={() => setTab(item.id)} aria-current={tab === item.id && !isAdmin ? 'page' : undefined}>
+                    {item.icon}<span>{item.label}</span>
+                  </button>
+                ))}
+                {isAdmin && <Link href="/" className="is-active" aria-label="Voltar ao app"><LibraryBig size={19} /><span>App</span></Link>}
+              </nav>
+              <PlayerFooter />
+              <NowPlaying />
+            </div>
+          </PlaylistsProvider>
+        </CatalogProvider>
       </PlayerProvider>
     </ShellContext.Provider>
   )

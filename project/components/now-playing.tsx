@@ -141,9 +141,7 @@ export function NowPlaying() {
 
         <div className="np-panel" role="tabpanel">
           {tab === 'letra' ? (
-            lyrics
-              ? <LyricsView lyrics={lyrics} progress={progress} duration={totalDuration} playing={playing} seek={seek} />
-              : <div className="np-panel-empty"><Mic2 size={20} /><strong>Letra não disponível para esta faixa</strong><p>As letras publicadas na tabela de faixas aparecem aqui automaticamente.</p></div>
+            <LyricsView fallbackLyrics={lyrics} title={current.title} artist={current.artist} duration={totalDuration} progress={progress} playing={playing} seek={seek} />
           ) : (
             <div className="np-queue">
               {queue.length <= 1 && <p className="np-queue-hint">A tocar sem fila — escolha uma faixa no catálogo para ouvir em sequência.</p>}

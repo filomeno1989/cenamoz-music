@@ -2,17 +2,20 @@
 
 import { createContext, useContext } from 'react'
 
-/** Estado partilhado do "shell" (barra de busca + vista A Tocar Agora). */
+/** Ecrãs principais do app (tabs no mobile, sidebar no desktop). */
+export type ScreenTab = 'inicio' | 'buscar' | 'biblioteca'
+
+/** Estado partilhado do "shell": ecrã ativo + vista A Tocar Agora. */
 export type ShellContextValue = {
-  search: string
-  setSearch: (value: string) => void
+  activeTab: ScreenTab
+  setTab: (tab: ScreenTab) => void
   nowPlayingOpen: boolean
   setNowPlaying: (open: boolean) => void
 }
 
 export const ShellContext = createContext<ShellContextValue>({
-  search: '',
-  setSearch: () => {},
+  activeTab: 'inicio',
+  setTab: () => {},
   nowPlayingOpen: false,
   setNowPlaying: () => {},
 })
