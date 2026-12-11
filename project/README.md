@@ -90,3 +90,4 @@ O projeto é um app Next.js padrão e sobe na Vercel sem configurações extra:
 - A imagem do banner (`cenamoz-hero.png`) é servida a partir do R2 (`brand/cenamoz-hero.png`) para manter o repositório leve e o carregamento via CDN.
 - O contador de reproduções usa a RPC `increment_plays` (segura para visitantes anônimos).
 - Favoritos e volume ficam no `localStorage` do navegador.
+- A letra no ecrã "A Tocar Agora" lê as colunas `lyrics` ou `suno_prompt` da tabela `tracks` e deteta automaticamente o formato: **LRC sincronizado** (`[mm:ss]`/`[mm:ss.xx]`, linha ativa destacada, auto-scroll centrado e clique numa linha para saltar para esse segundo) ou **texto simples** (etiquetas INTRO, VERSO, PRÉ-CORO, CORO, PONTE, OUTRO estilizadas, quebras preservadas e rolagem automática proporcional ao progresso — tocar na letra pausa/retoma).

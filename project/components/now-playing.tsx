@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, Heart, ListMusic, Mic2, Music2, Pause, Play, Radio, Repeat, Repeat1, Share2, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
 import { useShell } from './shell-context'
 import { usePlayer } from './player-provider'
+import { LyricsView } from './lyrics-view'
 import { formatDuration, formatPlays, getLyrics } from '@/lib/tracks'
 
 /** Vista em ecrã inteiro "A Tocar Agora" — estilo Spotify/Apple Music. */
@@ -141,7 +142,7 @@ export function NowPlaying() {
         <div className="np-panel" role="tabpanel">
           {tab === 'letra' ? (
             lyrics
-              ? <p className="np-lyrics">{lyrics}</p>
+              ? <LyricsView lyrics={lyrics} progress={progress} duration={totalDuration} playing={playing} seek={seek} />
               : <div className="np-panel-empty"><Mic2 size={20} /><strong>Letra não disponível para esta faixa</strong><p>As letras publicadas na tabela de faixas aparecem aqui automaticamente.</p></div>
           ) : (
             <div className="np-queue">

@@ -181,8 +181,21 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline:2px solid #
 .np-tabs { display:flex; gap:6px; margin-top:4px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09); border-radius:11px; padding:5px; flex:none; }
 .np-tabs button { flex:1; display:flex; align-items:center; justify-content:center; gap:7px; border:0; background:none; color:#9aabaa; font-size:11px; font-weight:650; padding:9px 0; border-radius:8px; cursor:pointer; }
 .np-tabs button.is-active { color:#edf2ee; background:rgba(255,255,255,.1); }
-.np-panel { flex:1 1 auto; min-height:120px; overflow-y:auto; overscroll-behavior:contain; }
+.np-panel { flex:1 1 auto; min-height:120px; overflow-y:auto; overscroll-behavior:contain; position:relative; }
 .np-lyrics { white-space:pre-wrap; line-height:1.75; font-size:13px; color:#d7e2df; margin:10px 2px 14px; }
+.np-lyrics-wrap { position:absolute; inset:0; display:flex; flex-direction:column; }
+.np-lyrics-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:32px 4px 30px; margin:0 2px; scrollbar-width:none; -webkit-overflow-scrolling:touch; cursor:default; }
+.np-lyrics-scroll::-webkit-scrollbar { display:none; }
+.np-lrc-line { display:block; width:100%; text-align:left; background:none; border:0; padding:7px 2px; color:#8fa39f; font-size:14px; line-height:1.5; cursor:pointer; transition:color .3s ease, filter .3s ease; }
+.np-lrc-line:hover { color:#c6d3d1; }
+.np-lrc-line.is-active { color:#d8f08a; font-weight:750; filter:drop-shadow(0 0 14px rgba(216,240,138,.4)); }
+.np-lyrics-section { display:flex; align-items:center; gap:10px; margin:15px 0 7px; color:#d8f08a; font-size:9.5px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; }
+.np-lyrics-section::after { content:''; flex:1; height:1px; background:linear-gradient(to right, rgba(216,240,138,.45), transparent); }
+.np-lyrics-line { margin:0; color:#d7e2df; font-size:13px; line-height:1.75; }
+.np-lyrics-gap { height:9px; }
+.np-autoscroll { position:absolute; top:8px; right:6px; z-index:3; display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border:1px solid rgba(255,255,255,.16); border-radius:30px; background:rgba(16,27,32,.82); color:#9aabaa; font-size:10px; font-weight:650; cursor:pointer; backdrop-filter:blur(8px); }
+.np-autoscroll.is-on { color:#d8f08a; border-color:rgba(216,240,138,.45); }
+.np-autoscroll svg { flex:none; }
 .np-panel-empty { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; padding:26px 18px; color:#9aabaa; }
 .np-panel-empty svg { color:#d8f08a; }
 .np-panel-empty strong { color:#c6d3d1; font-size:12px; }
