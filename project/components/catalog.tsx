@@ -30,7 +30,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!supabaseConfigured) {
       setStatus('error')
-      setErrorMessage('as variáveis NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY não estão configuradas neste ambiente.')
+      setErrorMessage('O catálogo não está disponível neste ambiente. Confirme a configuração e tente novamente.')
       return
     }
     let active = true

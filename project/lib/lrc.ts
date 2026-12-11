@@ -1,6 +1,6 @@
 /** Suporte às letras do ecrã "A Tocar Agora" nos dois formatos:
- *  1. LRC sincronizado — linhas com timestamps [mm:ss.xx] ou [mm:ss];
- *  2. Texto simples — etiquetas de secção (INTRO, VERSO, CORO...) estilizadas. */
+ *  1. LRC sincronizado: linhas com timestamps [mm:ss.xx] ou [mm:ss];
+ *  2. Texto simples: etiquetas de secção (INTRO, VERSO, CORO...) estilizadas. */
 
 import { normalizeText } from './tracks'
 
@@ -21,7 +21,7 @@ function tagToSeconds(minutes: string, seconds: string, fraction?: string): numb
 
 /**
  * Analisa uma letra no formato LRC e devolve as linhas ordenadas por tempo
- * (uma entrada por timestamp — linhas com [00:10][01:40] geram duas entradas).
+ * (uma entrada por timestamp: linhas com [00:10][01:40] geram duas entradas).
  * Suporta a etiqueta de ajuste [offset:±ms]. Devolve null quando o texto não
  * contém timestamps válidos (é letra em texto simples).
  */

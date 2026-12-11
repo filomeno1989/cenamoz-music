@@ -5,7 +5,7 @@ import './globals.css'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 export const metadata: Metadata = {
-  title: 'CenaMoz Music — O som é nosso',
+  title: 'CenaMoz Music · O som é nosso',
   description: 'Um espaço para descobrir e ouvir música original da nossa cena.',
   manifest: '/manifest.json',
   icons: {

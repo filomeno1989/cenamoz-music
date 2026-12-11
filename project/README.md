@@ -1,13 +1,13 @@
-# CenaMoz Music — O som é nosso
+# CenaMoz Music · O som é nosso
 
-Plataforma de streaming para descobrir e ouvir música original da cena moçambicana: catálogo público, reprodutor com fila, favoritos, e uma área administrativa de acesso restrito (apenas login — sem registo público) para publicar faixas e capas.
+Plataforma de streaming para descobrir e ouvir música original da cena moçambicana: catálogo público, reprodutor com fila, favoritos, playlists locais e letra sincronizada no ecrã "A Tocar Agora".
 
 ## Stack
 
 - **Next.js 16** (App Router) + React 19 + TypeScript
 - **Tailwind CSS 4** com tema próprio (dark/light)
-- **Supabase** — autenticação (e-mail/senha) e catálogo (tabela `tracks` com RLS)
-- **Cloudflare R2** — armazenamento de áudios (até 80 MB) e capas (até 10 MB)
+- **Supabase**: catálogo público (tabela `tracks` com RLS) e RPC `increment_plays`
+- **Cloudflare R2**: armazenamento dos áudios e capas (enviados diretamente no painel do R2)
 - **pnpm** como gestor de pacotes
 
 ## Estrutura
@@ -15,21 +15,38 @@ Plataforma de streaming para descobrir e ouvir música original da cena moçambi
 ```
 app/
   layout.tsx         # Shell raiz, metadados e fonte
-  page.tsx           # Página inicial (descoberta)
+  page.tsx           # Página raiz (os ecrãs são renderizados pelo AppShell)
   globals.css        # Tema completo da aplicação
-  admin/page.tsx     # Área administrativa (login + publicar + catálogo)
-  api/upload/route.ts # POST/DELETE — envia/remove ficheiros no R2
 components/
-  app-shell.tsx      # Sidebar, topbar, navegação móvel e player fixo
-  discovery.tsx      # Catálogo, filtros, busca, favoritos
+  app-shell.tsx      # Sidebar, topbar, navegação móvel e mini-player fixo
+  screens.tsx        # Ecrãs: Início (carrosséis), Buscar, Biblioteca
+  now-playing.tsx    # Página "A Tocar Agora": faixa, controlos, letra e fila
+  lyrics-view.tsx    # Letra em dois modos: LRC sincronizado e texto simples
+  catalog.tsx        # Estado do catálogo partilhado entre ecrãs
+  playlists.tsx      # Playlists locais (localStorage)
   player-provider.tsx # Estado global do player (fila, shuffle, repeat, favoritos)
-  ui/button.tsx      # Botão base (shadcn/Base UI)
 lib/
-  supabase.ts        # Clientes Supabase (browser + verificação de JWT)
-  r2.ts              # Cliente S3/R2, validação e URLs públicas
-  tracks.ts          # Tipos e formatadores do catálogo
+  supabase.ts        # Cliente Supabase para o navegador
+  tracks.ts          # Tipos, formatadores e normalização de géneros
+  lrc.ts             # Parser de LRC e etiquetas de secção
 supabase-schema.sql  # RLS + função increment_plays (correr no SQL Editor)
 ```
+
+## Ecrãs do app
+
+- **Início**: destaque da cena, "A dar que falar", "Chegadas novas" e carrosséis por género.
+- **Buscar**: pesquisa instantânea por título, criador ou género (ignora acentos e maiúsculas) e mosaicos por género.
+- **Biblioteca**: músicas favoritas e playlists guardadas no navegador.
+- **A Tocar Agora** (`/now-playing`): faixa em destaque, controlos completos, letra em ecrã grande e fila de reprodução.
+
+## Letra sincronizada (LRC)
+
+A coluna `lyrics` (ou `suno_prompt`) aceita dois formatos, detetados automaticamente:
+
+- **LRC sincronizado** (`[mm:ss]` / `[mm:ss.xx]`): linha ativa destacada, auto-scroll centrado e clique numa linha para saltar para esse segundo.
+- **Texto simples**: etiquetas INTRO, VERSO, PRÉ-CORO, CORO, PONTE, OUTRO ficam estilizadas, as quebras são preservadas e a letra rola proporcionalmente ao progresso (toque na letra pausa ou retoma a rolagem).
+
+Pode gerar o LRC num serviço gratuito à sua escolha e colar o resultado na coluna `lyrics` da faixa no Supabase.
 
 ## Como correr localmente
 
@@ -41,15 +58,9 @@ supabase-schema.sql  # RLS + função increment_plays (correr no SQL Editor)
 
 2. Criar `.env.local` na raiz (copiar de `.env.example` e preencher):
 
-   ```bash
-   cp .env.example .env.local
-   ```
-
    | Variável | Onde obter |
    | --- | --- |
    | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
-   | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` | Cloudflare → R2 → Manage API Tokens |
-   | `NEXT_PUBLIC_R2_PUBLIC_URL` | Cloudflare → R2 → bucket → Public access (URL r2.dev) |
 
 3. Aplicar o esquema no Supabase: Dashboard → SQL Editor → colar o conteúdo de `supabase-schema.sql` → Run.
 
@@ -59,7 +70,13 @@ supabase-schema.sql  # RLS + função increment_plays (correr no SQL Editor)
    pnpm dev
    ```
 
-   Abra `http://localhost:3000` (biblioteca). A gestão de catálogo fica em `/admin` (acesso apenas por URL, entrada com e-mail e senha).
+   Abra `http://localhost:3000`.
+
+## Catálogo e armazenamento
+
+- Os áudios e capas vivem no **Cloudflare R2** (bucket `fa-streaming-audio`) e são enviados diretamente no painel do R2 (sem limite de 4,5 MB de uploads serverless).
+- Cada faixa é registada manualmente na tabela `tracks` do Supabase com as colunas: `id`, `title`, `artist`, `genre`, `duration`, `audio_url`, `cover_url`, `lyrics`, `suno_prompt`, `plays`, `created_at`.
+- As URLs públicas do R2 (`r2.dev`) ficam guardadas em `audio_url` / `cover_url`.
 
 ## Deploy na Vercel
 
@@ -67,31 +84,16 @@ O projeto é um app Next.js padrão e sobe na Vercel sem configurações extra:
 
 1. Acesse [vercel.com/new](https://vercel.com/new) e entre com a sua conta GitHub.
 2. Importe o repositório `cenamoz-music`.
-3. **Antes de clicar em Deploy**, adicione as variáveis de ambiente na secção *Environment Variables*. O build valida as chaves do Supabase na inicialização e **falha sem elas**:
-
-   | Variável | Onde obter |
-   | --- | --- |
-   | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
-   | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` | Cloudflare → R2 → Manage API Tokens |
-   | `NEXT_PUBLIC_R2_PUBLIC_URL` | Cloudflare → R2 → bucket → Public access (URL r2.dev) |
-
+3. Adicione as variáveis de ambiente na secção *Environment Variables* (ver tabela acima).
 4. Clique em **Deploy**. A partir daí, cada push na `main` publica automaticamente (os pushes noutras branches geram previews).
-5. No Supabase, adicione o domínio da Vercel em **Authentication → URL Configuration → Site URL** (e às *Redirect URLs*) para que a autenticação funcione no domínio de produção.
 
 ## Segurança
 
 - `.env.local` nunca é commitado (`.gitignore` exclui `.env*`, com exceção de `.env.example`).
-- As chaves `R2_*` são usadas apenas no servidor (`lib/r2.ts`); só `NEXT_PUBLIC_*` chegam ao browser.
-- A rota `/api/upload` exige um JWT válido do Supabase antes de tocar no R2.
 - Leitura do catálogo é pública; escrita exige sessão autenticada (RLS no Supabase).
+- Favoritos, playlists e volume ficam no `localStorage` do navegador.
 
 ## Notas
 
-- A imagem do banner (`cenamoz-hero.png`) é servida a partir do R2 (`brand/cenamoz-hero.png`) para manter o repositório leve e o carregamento via CDN.
 - O contador de reproduções usa a RPC `increment_plays` (segura para visitantes anônimos).
-- Favoritos e volume ficam no `localStorage` do navegador.
-- A letra no ecrã "A Tocar Agora" lê as colunas `lyrics` ou `suno_prompt` da tabela `tracks` e deteta automaticamente o formato: **LRC sincronizado** (`[mm:ss]`/`[mm:ss.xx]`, linha ativa destacada, auto-scroll centrado e clique numa linha para saltar para esse segundo) ou **texto simples** (etiquetas INTRO, VERSO, PRÉ-CORO, CORO, PONTE, OUTRO estilizadas, quebras preservadas e rolagem automática proporcional ao progresso — tocar na letra pausa/retoma).
-- Se a faixa não tem letra guardada, o app procura **grátis no LRCLIB** (`app/api/lyrics` — proxy sem chave de API) e mostra o selo "Sincronizada · LRCLIB".
-- O app é dividido em **ecrãs** (Início com carrosséis, Buscar, Biblioteca com favoritas e playlists locais), com tabs no telemóvel e sidebar no desktop.
-- As **playlists** são locais (`localStorage`, sem conta): criar em Biblioteca, guardar faixas pelo botão + em qualquer lista.
-- No **painel `/admin`** cada faixa tem botão Editar: metadados, importação de letra do LRCLIB e um **sincronizador LRC** integrado (ouça a faixa e marque cada linha — gera os timestamps sem sair do CenaMoz).
+- A busca ignora acentos e maiúsculas e os **géneros são agrupados de forma canónica**: variações como "rep", "rap", "REP" aparecem como Rap; "hiphop", "Hip Hop", "Hip-Hop" como Hip Hop; "reb", "EeB", "E&B", "enb" como R&B.

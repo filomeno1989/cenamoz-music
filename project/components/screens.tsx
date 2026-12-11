@@ -1,13 +1,11 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, AudioLines, Check, Disc3, Heart, ListMusic, Music2, Pause, Play, Plus, Radio, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react'
-import { useShell } from './shell-context'
+import { AudioLines, Check, Disc3, Heart, ListMusic, Music2, Pause, Play, Plus, Radio, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { usePlayer } from './player-provider'
 import { useCatalog } from './catalog'
 import { usePlaylists } from './playlists'
-import { formatDuration, formatPlays, normalizeText, type Track } from '@/lib/tracks'
+import { canonicalGenre, formatDuration, formatPlays, genreKey, normalizeText, type Track } from '@/lib/tracks'
 
 /* ---------- Cartão compacto (carrosséis do Início) ---------- */
 
@@ -16,6 +14,7 @@ function TrackCard({ track, list }: { track: Track; list: Track[] }) {
   const [imgFailed, setImgFailed] = useState(false)
   const isCurrent = current?.id === track.id
   const active = isCurrent && playing
+  const genre = canonicalGenre(track.genre)
 
   return (
     <article className={isCurrent ? 'track-card is-current' : 'track-card'}>
@@ -30,7 +29,7 @@ function TrackCard({ track, list }: { track: Track; list: Track[] }) {
       <strong className="track-title" title={track.title}>{track.title}</strong>
       <span className="track-artist">{track.artist ?? 'Artista desconhecido'}</span>
       <div className="track-meta">
-        {track.genre && <span className="chip">{track.genre}</span>}
+        {genre && <span className="chip">{genre}</span>}
         <span className="track-stat"><Radio size={12} /> {formatPlays(track.plays)}</span>
         <span className="track-stat">{formatDuration(track.duration)}</span>
       </div>
@@ -62,7 +61,7 @@ function AddToPlaylistButton({ track }: { track: Track }) {
           <span className="pl-backdrop" onClick={() => setOpen(false)} aria-hidden />
           <span className="pl-menu" role="menu" aria-label={`Guardar ${track.title} numa playlist`}>
             <strong>GUARDAR EM:</strong>
-            {playlists.length === 0 && <p>Ainda não há playlists — crie a primeira abaixo.</p>}
+            {playlists.length === 0 && <p>Ainda não há playlists. Crie a primeira abaixo.</p>}
             {playlists.map(playlist => {
               const inside = playlist.trackIds.includes(track.id)
               return (
@@ -91,6 +90,7 @@ function TrackRow({ track, list, extra }: { track: Track; list: Track[]; extra?:
   const isCurrent = current?.id === track.id
   const active = isCurrent && playing
   const favorite = isFavorite(track.id)
+  const genre = canonicalGenre(track.genre)
 
   return (
     <div className={isCurrent ? 'track-row is-current' : 'track-row'}>
@@ -102,7 +102,7 @@ function TrackRow({ track, list, extra }: { track: Track; list: Track[]; extra?:
       </button>
       <div className="row-info">
         <strong>{track.title}</strong>
-        <span>{track.artist ?? 'Artista desconhecido'}{track.genre ? ` · ${track.genre}` : ''}</span>
+        <span>{track.artist ?? 'Artista desconhecido'}{genre ? ` · ${genre}` : ''}</span>
       </div>
       <span className="row-stat"><Radio size={12} /> {formatPlays(track.plays)}</span>
       <span className="row-duration">{formatDuration(track.duration)}</span>
@@ -132,18 +132,18 @@ function CarouselRow({ title, tracks }: { title: string; tracks: Track[] }) {
 /* ---------- Estados partilhados do catálogo ---------- */
 
 function CatalogStates({ note }: { note?: string }) {
-  const { status, errorMessage, tracks, reload } = useCatalog()
+  const { tracks, status, errorMessage, reload } = useCatalog()
   if (status === 'error') {
     return (
-      <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Não foi possível carregar o catálogo</h3><p>Erro do Supabase: {errorMessage}. Verifique a sua ligação e as políticas do SQL (supabase-schema.sql).</p></div><button className="ghost-button" onClick={reload}><RotateCcw size={14} /> Tentar novamente</button></div>
+      <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Não foi possível carregar o catálogo</h3><p>{errorMessage}. Verifique a sua ligação e tente novamente.</p></div><button className="ghost-button" onClick={reload}><RotateCcw size={14} /> Tentar novamente</button></div>
     )
   }
   if (status === 'loading') {
-    return <div className="library-empty"><span className="loading-logo"><img src="/logo-cm.png" alt="" /></span><div><h3>Sintonizando a cena...</h3><p>A carregar o catálogo do Supabase.</p></div></div>
+    return <div className="library-empty"><span className="loading-logo"><img src="/logo-cm.png" alt="" /></span><div><h3>Sintonizando a cena...</h3><p>A carregar o catálogo.</p></div></div>
   }
   if (tracks.length === 0) {
     return (
-      <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>A cena começa aqui</h3><p>{note ?? 'As suas músicas vão aparecer aqui assim que o catálogo estiver conectado.'}</p></div><Link href="/admin" className="ghost-button">Abrir painel <ArrowUpRight size={14} /></Link></div>
+      <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>A cena começa aqui</h3><p>{note ?? 'As suas músicas vão aparecer aqui assim que o catálogo estiver conectado.'}</p></div></div>
     )
   }
   return null
@@ -160,7 +160,7 @@ export function HomeScreen() {
   const genreRows = useMemo(() => {
     const map = new Map<string, Track[]>()
     for (const track of tracks) {
-      const genre = (track.genre ?? '').trim()
+      const genre = canonicalGenre(track.genre)
       if (!genre) continue
       const bucket = map.get(genre) ?? []
       bucket.push(track)
@@ -205,14 +205,20 @@ export function SearchScreen() {
 
   const matches = useMemo(() => {
     const needle = normalizeText(query)
+    const needleKey = genreKey(query)
     if (!needle) return tracks
-    return tracks.filter(track => [track.title, track.artist ?? '', track.genre ?? ''].some(field => normalizeText(field).includes(needle)))
+    return tracks.filter(track => {
+      const fieldMatch = [track.title, track.artist ?? '', track.genre ?? ''].some(field => normalizeText(field).includes(needle))
+      if (fieldMatch) return true
+      // Géneros também comparam pela chave canónica: "hip-hop" encontra "Hip Hop".
+      return needleKey.length >= 3 && Boolean(track.genre) && genreKey(track.genre) === needleKey
+    })
   }, [tracks, query])
 
   const genreTiles = useMemo(() => {
     const map = new Map<string, number>()
     for (const track of tracks) {
-      const genre = (track.genre ?? '').trim()
+      const genre = canonicalGenre(track.genre)
       if (!genre) continue
       map.set(genre, (map.get(genre) ?? 0) + 1)
     }
@@ -224,7 +230,7 @@ export function SearchScreen() {
 
   return (
     <div className="discovery">
-      <div className="welcome"><div><span className="eyebrow"><span className="status-dot" /> ENCONTRE O SEU SOM</span><h1>Buscar<span>.</span></h1><p>Procure por título, criador ou género — sem se preocupar com acentos ou maiúsculas.</p></div></div>
+      <div className="welcome"><div><span className="eyebrow"><span className="status-dot" /> ENCONTRE O SEU SOM</span><h1>Buscar<span>.</span></h1><p>Procure por título, criador ou género, sem se preocupar com acentos ou maiúsculas.</p></div></div>
 
       <label className="search-box search-hero">
         <Search size={18} />
@@ -245,7 +251,7 @@ export function SearchScreen() {
         <section className="section">
           <div className="section-head"><div><div className="section-kicker">{searching ? 'RESULTADOS' : 'RECENTES NA CENA'}</div><h2>{searching ? `${matches.length} ${matches.length === 1 ? 'resultado' : 'resultados'} para “${query.trim()}”` : 'As últimas a chegar'}</h2></div></div>
           {noResults
-            ? <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado</h3><p>Tente outro termo — a busca ignora acentos e maiúsculas.</p></div></div>
+            ? <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado</h3><p>Tente outro termo: a busca ignora acentos e maiúsculas.</p></div></div>
             : <div className="row-list">{matches.map(track => <TrackRow key={track.id} track={track} list={matches} />)}</div>}
         </section>
       )}
@@ -280,9 +286,9 @@ export function LibraryScreen() {
 
   return (
     <div className="discovery">
-      <div className="welcome"><div><span className="eyebrow"><span className="status-dot" /> GUARDADO POR VOCÊ</span><h1>A sua biblioteca<span>.</span></h1><p>Favoritas e playlists que você mesmo organiza — ficam guardadas neste navegador.</p></div></div>
+      <div className="welcome"><div><span className="eyebrow"><span className="status-dot" /> GUARDADO POR VOCÊ</span><h1>A sua biblioteca<span>.</span></h1><p>Favoritas e playlists que você mesmo organiza, guardadas neste navegador.</p></div></div>
 
-      <CatalogStates note="Publique a primeira faixa e comece a guardar as suas preferidas aqui." />
+      <CatalogStates note="As suas músicas vão aparecer aqui assim que o catálogo estiver disponível." />
 
       {status === 'ready' && tracks.length > 0 && (
         <>
@@ -308,7 +314,7 @@ export function LibraryScreen() {
             <div className="mini-heading"><div><span className="section-kicker">A SUA VIBE, A SUA ESCOLHA</span><h2>Minhas playlists</h2></div><ListMusic size={20} /></div>
 
             <form className="playlist-create" onSubmit={createFromForm}>
-              <input value={newName} onChange={event => setNewName(event.target.value)} placeholder="Nome da nova playlist — ex.: Noite de Marrabenta" aria-label="Nome da nova playlist" maxLength={60} />
+              <input value={newName} onChange={event => setNewName(event.target.value)} placeholder="Nome da nova playlist (ex.: Noite de Marrabenta)" aria-label="Nome da nova playlist" maxLength={60} />
               <button className="primary-button" type="submit" disabled={!newName.trim()}><Plus size={14} /> Criar</button>
             </form>
 
@@ -337,7 +343,7 @@ export function LibraryScreen() {
                           {openTracks.length > 0 && <button className="primary-button" onClick={() => playTrack(openTracks[0], openTracks)}><Play size={14} /> Tocar tudo</button>}
                         </div>
                         {openTracks.length === 0
-                          ? <p className="admin-hint">Playlist vazia — guarde faixas pelo botão + nas listas de Buscar ou Início.</p>
+                          ? <p className="list-hint">Playlist vazia. Guarde faixas pelo botão + nas listas de Buscar ou Início.</p>
                           : (
                               <div className="row-list">
                                 {openTracks.map(track => (
@@ -351,12 +357,6 @@ export function LibraryScreen() {
                     )}
                   </>
                 )}
-          </section>
-
-          <section className="mini-section admin-link-card">
-            <div className="admin-icon"><Music2 size={20} /></div>
-            <div className="admin-link-copy"><strong>Painel do criador</strong><p>Envie faixas, edite letras, busque letras no LRCLIB e sincronize LRC — tudo grátis, dentro do CenaMoz.</p></div>
-            <Link href="/admin" className="ghost-button">Abrir <ArrowUpRight size={14} /></Link>
           </section>
         </>
       )}

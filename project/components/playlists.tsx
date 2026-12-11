@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
-/** Playlist local do utilizador — guardada no navegador (localStorage), sem conta. */
+/** Playlist local do utilizador, guardada no navegador (localStorage), sem conta. */
 export type Playlist = { id: string; name: string; trackIds: string[] }
 
 const STORAGE_KEY = 'cenamoz_playlists_v1'
@@ -41,7 +41,7 @@ function persistPlaylists(list: Playlist[]) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)) } catch { /* armazenamento indisponível */ }
 }
 
-/** Provider das playlists locais: criar, guardar faixas, remover — sincronizado entre ecrãs. */
+/** Provider das playlists locais: criar, guardar faixas e remover, sincronizado entre ecrãs. */
 export function PlaylistsProvider({ children }: { children: React.ReactNode }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([])
 

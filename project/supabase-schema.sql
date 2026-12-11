@@ -1,16 +1,15 @@
 -- ============================================================================
--- CenaMoz Music — configuração do Supabase (fase Supabase + R2)
+-- CenaMoz Music · configuração do Supabase
 --
 -- Como usar: Supabase Dashboard → SQL Editor → New query → colar tudo → Run.
 -- O que este script faz:
 --   1. Protege a tabela public.tracks com RLS:
 --      - leitura pública (catálogo visível para todos);
---      - inserção/edição/exclusão apenas para utilizadores autenticados
---        (a conta criada na página /admin).
+--      - inserção/edição/exclusão apenas para utilizadores autenticados.
 --   2. Cria a função increment_plays(track_id) para contar reproduções de
 --      forma segura mesmo para visitantes anônimos.
 --   3. (Opcional, comentado) Tabela favorites para sincronizar favoritos
---      por conta — ative quando quiser favoritos entre dispositivos.
+--      por conta. Ative quando quiser favoritos entre dispositivos.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -72,7 +71,7 @@ $$;
 grant execute on function public.increment_plays(text) to anon, authenticated;
 
 -- ----------------------------------------------------------------------------
--- 3. (OPCIONAL — favoritos sincronizados por conta)
+-- 3. (OPCIONAL: favoritos sincronizados por conta)
 --    Descomente o bloco abaixo quando quiser favoritos entre dispositivos.
 -- ----------------------------------------------------------------------------
 -- create table if not exists public.favorites (
@@ -94,8 +93,6 @@ grant execute on function public.increment_plays(text) to anon, authenticated;
 -- ----------------------------------------------------------------------------
 -- Notas finais
 -- ----------------------------------------------------------------------------
--- • Utilizadores: crie/entre pela página /admin do site (Supabase Auth, e-mail
---   e senha). O Supabase exige confirmação de e-mail — verifique a caixa de
---   entrada no primeiro registo.
+-- • Utilizadores: criados e geridos diretamente no Supabase (Auth → Users).
 -- • Áudios e capas ficam no Cloudflare R2 (bucket fa-streaming-audio) e as
 --   URLs públicas são guardadas em tracks.audio_url / tracks.cover_url.

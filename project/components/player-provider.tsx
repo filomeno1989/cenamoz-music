@@ -70,8 +70,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   mutedRef.current = muted
 
   // Hidratação: favoritos e volume vindos do localStorage (evita divergência SSR).
-  // IMPORTANTE (bug do mute no telemóvel): um valor guardado de 0 ou inválido é
-  // ignorado — o som arranca sempre audível (100%) e nunca mutado.
+  // Um valor guardado de 0 ou inválido é ignorado: o som arranca sempre audível
+  // (100%) e nunca mutado.
   useEffect(() => {
     try {
       const savedFavorites = JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? '[]')
@@ -118,7 +118,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.muted = false
     const effective = mutedRef.current ? 0 : volumeRef.current
     if (playGestureRef.current === 0 && effective === 0) {
-      // Primeiro toque em Play: ignora qualquer estado mudo herdado — arranca a 100%.
+      // Primeiro toque em Play: ignora qualquer estado mudo herdado e arranca a 100%.
       setMuted(false)
       setVolumeState(1)
       audio.volume = 1
@@ -220,7 +220,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   // Comportamento de player nativo: o título da aba acompanha a faixa atual.
   useEffect(() => {
-    document.title = current ? `${current.title} · CenaMoz Music` : 'CenaMoz Music — O som é nosso'
+    document.title = current ? `${current.title} · CenaMoz Music` : 'CenaMoz Music · O som é nosso'
   }, [current])
 
   // Media Session: metadados e controlos no ecrã bloqueado e nas teclas de media.

@@ -3,17 +3,17 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Heart, House, LibraryBig, ListMusic, Moon, Music2, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sun, Volume2, VolumeX } from 'lucide-react'
+import { Heart, House, LibraryBig, ListMusic, Moon, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sun, Volume2, VolumeX } from 'lucide-react'
 import { ShellContext, useShell, type ScreenTab } from './shell-context'
 import { PlayerProvider, usePlayer } from './player-provider'
 import { CatalogProvider } from './catalog'
 import { PlaylistsProvider } from './playlists'
-import { NowPlaying } from './now-playing'
+import { NowPlayingScreen } from './now-playing'
 import { HomeScreen, SearchScreen, LibraryScreen } from './screens'
 import { formatDuration } from '@/lib/tracks'
 
 function PlayerFooter() {
-  const { setNowPlaying } = useShell()
+  const router = useRouter()
   const { current, playing, progress, duration, volume, muted, shuffle, repeat, isFavorite, toggle, next, prev, seek, setVolume, toggleMuted, toggleShuffle, cycleRepeat, toggleFavorite } = usePlayer()
   const totalDuration = duration || current?.duration || 0
   const favorite = current ? isFavorite(current.id) : false
@@ -26,7 +26,7 @@ function PlayerFooter() {
 
   return (
     <footer className="player" aria-label="Reprodutor de música">
-      <button className="player-track" onClick={() => current && setNowPlaying(true)} aria-label={current ? `Abrir “A Tocar Agora”: ${current.title}` : 'Nenhuma música a tocar'}>
+      <button className="player-track" onClick={() => current && router.push('/now-playing')} aria-label={current ? `Abrir A Tocar Agora: ${current.title}` : 'Nenhuma música a tocar'}>
         <span className="player-art">{current?.cover_url ? <img src={current.cover_url} alt="" className="player-art-img" /> : <img src="/logo-cm.png" alt="" className="player-art-img player-art-logo" />}</span>
         <span className="player-track-info">
           <strong>{current ? current.title : 'Nenhuma música selecionada'}</strong>
@@ -84,10 +84,8 @@ const TABS: Array<{ id: ScreenTab; label: string; icon: React.ReactNode }> = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [tab, setTabState] = useState<ScreenTab>('inicio')
   const [light, setLight] = useState(false)
-  const [nowPlayingOpen, setNowPlaying] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
-  const isAdmin = pathname === '/admin'
 
   const setTab = (next: ScreenTab) => {
     if (pathname !== '/') router.push('/')
@@ -97,8 +95,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Cada tab abre no topo, como num app nativo.
   useEffect(() => { window.scrollTo({ top: 0 }) }, [tab])
 
+  const isNowPlaying = pathname === '/now-playing'
+
   return (
-    <ShellContext.Provider value={{ activeTab: tab, setTab, nowPlayingOpen, setNowPlaying }}>
+    <ShellContext.Provider value={{ activeTab: tab, setTab }}>
       <PlayerProvider>
         <CatalogProvider>
           <PlaylistsProvider>
@@ -108,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="nav-label">MENU PRINCIPAL</div>
                 <nav aria-label="Navegação principal" className="nav-list">
                   {TABS.map(item => (
-                    <button key={item.id} className={tab === item.id ? 'nav-link active' : 'nav-link'} onClick={() => setTab(item.id)} aria-current={tab === item.id && !isAdmin ? 'page' : undefined}>
+                    <button key={item.id} className={tab === item.id ? 'nav-link active' : 'nav-link'} onClick={() => setTab(item.id)} aria-current={tab === item.id ? 'page' : undefined}>
                       {item.icon} {item.label}
                     </button>
                   ))}
@@ -121,10 +121,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </nav>
                 <div className="side-bottom">
                   <div className="side-tools">
-                    <Link href="/admin" className="nav-link"><Music2 size={18} /> Painel do criador</Link>
                     <button className="icon-button" onClick={() => setLight(!light)} aria-label={light ? 'Ativar modo escuro' : 'Ativar modo claro'} title={light ? 'Ativar modo escuro' : 'Ativar modo claro'}>{light ? <Moon size={17} /> : <Sun size={17} />}</button>
                   </div>
-                  <div className="side-note"><div className="side-note-icon"><Music2 size={18} /></div><strong>Feito para a nossa cena.</strong><p>Um espaço para as histórias que merecem ser ouvidas.</p></div>
+                  <div className="side-note"><div className="side-note-icon"><ListMusic size={18} /></div><strong>Feito para a nossa cena.</strong><p>Um espaço para as histórias que merecem ser ouvidas.</p></div>
                 </div>
               </aside>
               <div className="main-column">
@@ -133,8 +132,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="top-actions"><button className="icon-button" onClick={() => setLight(!light)} aria-label={light ? 'Ativar modo escuro' : 'Ativar modo claro'}>{light ? <Moon size={18} /> : <Sun size={18} />}</button></div>
                 </header>
                 <main className="content">
-                  {isAdmin
-                    ? children
+                  {isNowPlaying
+                    ? <NowPlayingScreen />
                     : (
                         <>
                           {tab === 'inicio' && <HomeScreen />}
@@ -146,14 +145,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <nav className="mobile-nav" aria-label="Navegação do aplicativo">
                 {TABS.map(item => (
-                  <button key={item.id} className={tab === item.id && !isAdmin ? 'is-active' : ''} onClick={() => setTab(item.id)} aria-current={tab === item.id && !isAdmin ? 'page' : undefined}>
+                  <button key={item.id} className={tab === item.id ? 'is-active' : ''} onClick={() => setTab(item.id)} aria-current={tab === item.id ? 'page' : undefined}>
                     {item.icon}<span>{item.label}</span>
                   </button>
                 ))}
-                {isAdmin && <Link href="/" className="is-active" aria-label="Voltar ao app"><LibraryBig size={19} /><span>App</span></Link>}
               </nav>
               <PlayerFooter />
-              <NowPlaying />
             </div>
           </PlaylistsProvider>
         </CatalogProvider>
