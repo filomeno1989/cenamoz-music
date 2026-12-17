@@ -291,18 +291,28 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  // Pré-busca da próxima faixa em modo sequencial: o cache do navegador
-  // entrega-a de imediato, sem silêncio entre faixas.
+  // Pré-busca TARDIA da próxima faixa (modo sequencial): os ficheiros têm ~8 MB,
+  // por isso só descarrega quando a faixa atual está a ~25 s do fim — poupa dados
+  // móveis sem abrir mão da continuidade entre faixas.
   useEffect(() => {
-    if (!playing || !current || shuffle || queue.length < 2) return
-    const index = queue.findIndex(item => item.id === current.id)
-    const upcoming = queue[(index + 1) % queue.length]
-    if (!upcoming || upcoming.id === current.id || prefetchRef.current === upcoming.audio_url) return
-    prefetchRef.current = upcoming.audio_url
-    const hidden = new Audio()
-    hidden.preload = 'auto'
-    hidden.src = upcoming.audio_url
-  }, [playing, current, queue, shuffle])
+    const audio = audioRef.current
+    if (!audio) return
+    const onTime = () => {
+      if (!playing || shuffle || queue.length < 2) return
+      if (!Number.isFinite(audio.duration) || audio.duration - audio.currentTime > 25) return
+      const current = currentRef.current
+      if (!current) return
+      const index = queue.findIndex(item => item.id === current.id)
+      const upcoming = queue[(index + 1) % queue.length]
+      if (!upcoming || upcoming.id === current.id || prefetchRef.current === upcoming.audio_url) return
+      prefetchRef.current = upcoming.audio_url
+      const hidden = new Audio()
+      hidden.preload = 'auto'
+      hidden.src = upcoming.audio_url
+    }
+    audio.addEventListener('timeupdate', onTime)
+    return () => audio.removeEventListener('timeupdate', onTime)
+  }, [playing, shuffle, queue])
 
   // Comportamento de player nativo: o título da aba acompanha a faixa atual.
   useEffect(() => {

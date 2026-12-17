@@ -6,3 +6,8 @@
 }
 # Recebedor dos botões da notificação (referenciado pelo manifesto).
 -keep class com.cenamoz.music.MediaActionReceiver { *; }
+# Worker de música nova: o WorkManager instancia por reflexão com o nome da
+# classe; sem esta regra o R8 pode renomear e as notificações param de chegar.
+-keep class com.cenamoz.music.NewMusicWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

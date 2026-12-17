@@ -1,21 +1,30 @@
 {
   "latest": {
-    "version": "1.2.0",
-    "apkVersion": "1.2.0",
+    "version": "1.2.1",
+    "apkVersion": "1.2.1",
     "date": "2026-12-17",
     "downloadUrl": "https://github.com/filomeno1989/cenamoz-music/releases/latest/download/CenaMoz-Music.apk",
     "notes": [
-      { "type": "novidade", "text": "Partilhar uma música envia ligação direta: quem recebe abre logo na faixa" },
-      { "type": "novidade", "text": "Renomear playlists (ícone de lápis na página da playlist)" },
-      { "type": "melhoria", "text": "Capas otimizadas: catálogo carrega mais depressa e poupa dados móveis" },
-      { "type": "melhoria", "text": "Reprodução sem silêncio entre faixas e aviso visível se a rede falhar" },
-      { "type": "melhoria", "text": "Barra de progresso e posição corretas no ecrã bloqueado" },
-      { "type": "melhoria", "text": "Catálogo atualiza sozinho ao reabrir o aplicativo e abre instantâneo com o último cache" },
-      { "type": "melhoria", "text": "Verificação de música nova mais espaçada: poupa bateria e dados do telemóvel" },
-      { "type": "correcao", "text": "Tema claro/escuro fica guardado entre aberturas" }
+      { "type": "correcao", "text": "Ligação partilhada de uma música agora abre logo no A Tocar Agora" },
+      { "type": "correcao", "text": "Navegação entre ecrãs mais fiável dentro do aplicativo" },
+      { "type": "melhoria", "text": "Imagem de destaque e capas mais leves: abre mais depressa e poupa dados" },
+      { "type": "melhoria", "text": "Próxima faixa só é preparada perto do fim da atual: menos dados móveis" },
+      { "type": "seguranca", "text": "Notificações de música nova garantidas após a atualização (correção interna de compilação)" }
     ]
   },
   "history": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-17",
+      "notes": [
+        { "type": "novidade", "text": "Partilhar uma música envia ligação direta: quem recebe abre logo na faixa" },
+        { "type": "novidade", "text": "Renomear playlists (ícone de lápis na página da playlist)" },
+        { "type": "melhoria", "text": "Capas otimizadas: catálogo carrega mais depressa e poupa dados móveis" },
+        { "type": "melhoria", "text": "Barra de progresso e posição corretas no ecrã bloqueado" },
+        { "type": "melhoria", "text": "Catálogo atualiza sozinho ao reabrir o aplicativo e abre instantâneo com o último cache" },
+        { "type": "correcao", "text": "Tema claro/escuro fica guardado entre aberturas" }
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2026-12-11",

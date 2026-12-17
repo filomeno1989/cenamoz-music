@@ -17,13 +17,13 @@ export const metadata: Metadata = {
     siteName: 'CenaMoz Music',
     locale: 'pt_MZ',
     type: 'website',
-    images: [{ url: 'https://pub-f5299c4647c84d11997071186d406b93.r2.dev/brand/cenamoz-hero.png' }],
+    images: [{ url: 'https://pub-f5299c4647c84d11997071186d406b93.r2.dev/CenaMoz/CenaMoz.png' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'CenaMoz Music · O som é nosso',
     description: 'Descubra, ouça e sinta o som que é nosso: música original da nossa cena.',
-    images: ['https://pub-f5299c4647c84d11997071186d406b93.r2.dev/brand/cenamoz-hero.png'],
+    images: ['https://pub-f5299c4647c84d11997071186d406b93.r2.dev/CenaMoz/CenaMoz.png'],
   },
   icons: {
     icon: [

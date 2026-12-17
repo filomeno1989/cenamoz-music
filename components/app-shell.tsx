@@ -108,11 +108,13 @@ function DeepLinkOpener() {
     const track = tracks.find(item => item.id === id)
     if (!track) return
     playTrack(track, tracks)
-    router.push('/now-playing')
+    // Limpa ?t= ANTES de navegar e preservando o estado interno do roteador:
+    // replaceState(null) depois do push dessincroniza o Next e cancela a navegação.
     const params = new URLSearchParams(window.location.search)
     params.delete('t')
     const query = params.toString()
-    window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
+    window.history.replaceState(window.history.state, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
+    router.push('/now-playing')
   }, [status, tracks, playTrack, router])
 
   return null

@@ -27,7 +27,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Verifica periodicamente (a cada 15 minutos, com rede) se entraram faixas novas
+ * Verifica periodicamente (a cada 60 minutos, com rede) se entraram faixas novas
  * no catálogo do Supabase e publica uma notificação local. Funciona mesmo com
  * o aplicativo fechado: o WorkManager é persistido pelo sistema.
  */

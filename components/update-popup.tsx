@@ -67,7 +67,9 @@ export function UpdatePopup() {
       try { localStorage.setItem(STORAGE_APK, fromUrl) } catch {}
       params.delete('apk')
       const query = params.toString()
-      window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
+      // Preserva o estado interno do roteador do Next: replaceState(null) aqui
+      // quebra a navegação client-side nas aberturas seguintes.
+      window.history.replaceState(window.history.state, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
     } else {
       try { appVersion = localStorage.getItem(STORAGE_APK) ?? '' } catch {}
     }
