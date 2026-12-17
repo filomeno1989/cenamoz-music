@@ -1,12 +1,13 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
-import { Heart, House, LibraryBig, ListMusic, Moon, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sun, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Heart, House, LibraryBig, ListMusic, Moon, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sun, Volume2, VolumeX, X } from 'lucide-react'
 import { ShellContext, useShell, type ScreenTab } from './shell-context'
-import { PlayerProvider, usePlayer } from './player-provider'
-import { CatalogProvider } from './catalog'
+import { PlayerProvider, usePlayer, useProgress } from './player-provider'
+import { CatalogProvider, useCatalog } from './catalog'
 import { PlaylistsProvider } from './playlists'
 import { NowPlayingScreen } from './now-playing'
 import { UpdatePopup } from './update-popup'
@@ -15,20 +16,22 @@ import { formatDuration } from '@/lib/tracks'
 
 function PlayerFooter() {
   const router = useRouter()
-  const { current, playing, progress, duration, volume, muted, shuffle, repeat, isFavorite, toggle, next, prev, seek, setVolume, toggleMuted, toggleShuffle, cycleRepeat, toggleFavorite } = usePlayer()
+  const { current, playing, buffering, playbackError, duration, volume, muted, shuffle, repeat, isFavorite, toggle, next, prev, seek, setVolume, toggleMuted, toggleShuffle, cycleRepeat, toggleFavorite, retry, clearError } = usePlayer()
+  const progress = useProgress()
   const totalDuration = duration || current?.duration || 0
   const favorite = current ? isFavorite(current.id) : false
 
-  const seekFromEvent = (event: React.MouseEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
-    seek(ratio * totalDuration)
-  }
-
   return (
     <footer className="player" aria-label="Reprodutor de música">
+      {playbackError && (
+        <div className="player-error" role="alert">
+          <span>Não foi possível carregar «{playbackError}».</span>
+          <button onClick={retry}>Tentar novamente</button>
+          <button className="player-error-close" onClick={clearError} aria-label="Fechar aviso"><X size={14} /></button>
+        </div>
+      )}
       <button className="player-track" onClick={() => current && router.push('/now-playing')} aria-label={current ? `Abrir A Tocar Agora: ${current.title}` : 'Nenhuma música a tocar'}>
-        <span className="player-art">{current?.cover_url ? <img src={current.cover_url} alt="" className="player-art-img" /> : <img src="/logo-cm.png" alt="" className="player-art-img player-art-logo" />}</span>
+        <span className="player-art">{current?.cover_url ? <Image src={current.cover_url} alt="" fill sizes="52px" className="player-art-img" /> : <img src="/logo-cm.png" alt="" className="player-art-img player-art-logo" />}</span>
         <span className="player-track-info">
           <strong>{current ? current.title : 'Nenhuma música selecionada'}</strong>
           <span>{current ? (current.artist ?? 'Artista desconhecido') : 'Toque para ver o que está a soar'}</span>
@@ -42,7 +45,7 @@ function PlayerFooter() {
           <button className={shuffle ? 'is-active' : ''} onClick={toggleShuffle} aria-label="Reprodução aleatória" aria-pressed={shuffle}><Shuffle size={17} /></button>
           <button disabled={!current} onClick={prev} aria-label="Faixa anterior"><SkipBack size={18} /></button>
           <button className="play-main" disabled={!current} onClick={toggle} aria-label={playing ? 'Pausar' : 'Reproduzir'}>
-            {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
+            {buffering && playing ? <span className="buffer-spin" aria-label="A carregar a faixa" /> : playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
           </button>
           <button disabled={!current} onClick={next} aria-label="Próxima faixa"><SkipForward size={18} /></button>
           <button className={repeat !== 'off' ? 'is-active' : ''} onClick={cycleRepeat} aria-label={repeat === 'one' ? 'Repetir faixa atual' : 'Repetir fila'} aria-pressed={repeat !== 'off'}>
@@ -51,9 +54,18 @@ function PlayerFooter() {
         </div>
         <div className="progress">
           <span>{formatDuration(progress)}</span>
-          <div className={current ? 'progress-hit' : 'progress-hit is-disabled'} onClick={current ? seekFromEvent : undefined} role="slider" aria-label="Progresso da faixa" aria-valuemin={0} aria-valuemax={Math.round(totalDuration)} aria-valuenow={Math.round(progress)}>
-            <div className="progress-fill" style={{ width: totalDuration ? `${(progress / totalDuration) * 100}%` : '0%' }} />
-          </div>
+          <input
+            className={current ? 'progress-hit' : 'progress-hit is-disabled'}
+            type="range"
+            min={0}
+            max={Math.max(totalDuration, 1)}
+            step={0.5}
+            value={Math.min(progress, totalDuration || 0)}
+            disabled={!current}
+            onChange={event => seek(Number(event.target.value))}
+            aria-label="Progresso da faixa"
+            style={{ ['--p-fill' as string]: `${totalDuration ? (progress / totalDuration) * 100 : 0}%` }}
+          />
           <span>{formatDuration(totalDuration)}</span>
         </div>
       </div>
@@ -81,16 +93,61 @@ const TABS: Array<{ id: ScreenTab; label: string; icon: React.ReactNode }> = [
   { id: 'biblioteca', label: 'Biblioteca', icon: <LibraryBig size={19} /> },
 ]
 
+/** Deep link ?t=<id> (ligação partilhada): abre e toca logo a faixa partilhada. */
+function DeepLinkOpener() {
+  const { tracks, status } = useCatalog()
+  const { playTrack } = usePlayer()
+  const router = useRouter()
+  const doneRef = useRef(false)
+
+  useEffect(() => {
+    if (doneRef.current || status !== 'ready' || tracks.length === 0) return
+    doneRef.current = true
+    const id = new URLSearchParams(window.location.search).get('t')
+    if (!id) return
+    const track = tracks.find(item => item.id === id)
+    if (!track) return
+    playTrack(track, tracks)
+    router.push('/now-playing')
+    const params = new URLSearchParams(window.location.search)
+    params.delete('t')
+    const query = params.toString()
+    window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
+  }, [status, tracks, playTrack, router])
+
+  return null
+}
+
 /** Cada ecrã tem o seu conteúdo: Início (carrosséis), Buscar, Biblioteca (favoritas + playlists). */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [tab, setTabState] = useState<ScreenTab>('inicio')
-  const [light, setLight] = useState(false)
+  const [light, setLightState] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
+
+  // Tema guardado no navegador: mantém a escolha entre aberturas; sem escolha,
+  // segue a preferência do sistema.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('cenamoz:theme')
+      if (saved ? saved === 'light' : window.matchMedia('(prefers-color-scheme: light)').matches) setLightState(true)
+    } catch { /* segue em modo escuro */ }
+  }, [])
+
+  const setLight = (value: boolean) => {
+    setLightState(value)
+    try { localStorage.setItem('cenamoz:theme', value ? 'light' : 'dark') } catch { /* armazenamento indisponível */ }
+  }
 
   const setTab = (next: ScreenTab) => {
     if (pathname !== '/') router.push('/')
     setTabState(next)
+  }
+
+  // Atalhos da sidebar: abrem a Biblioteca já na secção pedida.
+  const gotoCollection = (section: 'favoritas' | 'playlists') => {
+    setTab('biblioteca')
+    window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
   }
 
   // Cada tab abre no topo, como num app nativo.
@@ -117,8 +174,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="sidebar-divider" />
                 <div className="nav-label">SUA COLEÇÃO</div>
                 <nav aria-label="Sua coleção" className="nav-list">
-                  <button className={tab === 'biblioteca' ? 'nav-link active' : 'nav-link'} onClick={() => setTab('biblioteca')}><Heart size={18} /> Músicas favoritas</button>
-                  <button className={tab === 'biblioteca' ? 'nav-link active' : 'nav-link'} onClick={() => setTab('biblioteca')}><ListMusic size={18} /> Minhas playlists</button>
+                  <button className={tab === 'biblioteca' ? 'nav-link active' : 'nav-link'} onClick={() => gotoCollection('favoritas')}><Heart size={18} /> Músicas favoritas</button>
+                  <button className={tab === 'biblioteca' ? 'nav-link active' : 'nav-link'} onClick={() => gotoCollection('playlists')}><ListMusic size={18} /> Minhas playlists</button>
                 </nav>
                 <div className="side-bottom">
                   <div className="side-tools">
@@ -153,6 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </nav>
               <PlayerFooter />
               <UpdatePopup />
+              <DeepLinkOpener />
             </div>
           </PlaylistsProvider>
         </CatalogProvider>

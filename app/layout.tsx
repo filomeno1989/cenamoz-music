@@ -1,13 +1,30 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist } from 'next/font/google'
+import { Analytics } from '@vercel/analytics/react'
 import { AppShell } from '@/components/app-shell'
 import './globals.css'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist' })
 export const metadata: Metadata = {
+  metadataBase: new URL('https://cenamoz-music.vercel.app'),
   title: 'CenaMoz Music · O som é nosso',
   description: 'Um espaço para descobrir e ouvir música original da nossa cena.',
   manifest: '/manifest.json',
+  openGraph: {
+    title: 'CenaMoz Music · O som é nosso',
+    description: 'Descubra, ouça e sinta o som que é nosso: música original da nossa cena.',
+    url: '/',
+    siteName: 'CenaMoz Music',
+    locale: 'pt_MZ',
+    type: 'website',
+    images: [{ url: 'https://pub-f5299c4647c84d11997071186d406b93.r2.dev/brand/cenamoz-hero.png' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'CenaMoz Music · O som é nosso',
+    description: 'Descubra, ouça e sinta o som que é nosso: música original da nossa cena.',
+    images: ['https://pub-f5299c4647c84d11997071186d406b93.r2.dev/brand/cenamoz-hero.png'],
+  },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },
@@ -27,5 +44,5 @@ export const viewport: Viewport = {
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="pt" className="bg-background"><body className={`${geist.variable} font-sans antialiased`}><AppShell>{children}</AppShell></body></html>
+  return <html lang="pt" className="bg-background"><body className={`${geist.variable} font-sans antialiased`}><AppShell>{children}</AppShell><Analytics /></body></html>
 }

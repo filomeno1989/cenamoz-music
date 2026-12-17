@@ -76,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
     private String trackCover = "";
     private boolean trackPlaying = false;
     private long trackDurationMs = 0;
+    private long trackPositionMs = 0;
     private Bitmap coverBitmap = null;
     private String coverBitmapUrl = null;
 
@@ -154,19 +155,24 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onSkipToPrevious() { sendCommandToWeb("prev"); }
+
+            @Override
+            public void onSeekTo(long positionMs) { sendCommandToWeb("seek:" + positionMs); }
         });
         mediaSession.setActive(true);
     }
 
     /** Comando do sistema (notificação, teclas de media) para o player no site. */
     private void sendCommandToWeb(final String cmd) {
+        evalJs("window.__cmNativeCommand && window.__cmNativeCommand('" + cmd + "')");
+    }
+
+    /** Executa JavaScript no WebView, sempre na thread principal. */
+    private void evalJs(final String js) {
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (webView != null) {
-                    webView.evaluateJavascript(
-                        "window.__cmNativeCommand && window.__cmNativeCommand('" + cmd + "')", null);
-                }
+                if (webView != null) webView.evaluateJavascript(js, null);
             }
         });
     }
@@ -193,6 +199,7 @@ public class MainActivity extends AppCompatActivity {
             trackCover = json.optString("cover", "");
             trackPlaying = json.optBoolean("playing", false);
             trackDurationMs = json.optLong("duration", 0);
+            trackPositionMs = json.optLong("position", 0);
             ensureCoverBitmap();
             mainHandler.post(new Runnable() {
                 @Override
@@ -237,8 +244,9 @@ public class MainActivity extends AppCompatActivity {
             mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
                 .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE
                     | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-                    | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
-                .setState(trackPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, 0, 1f)
+                    | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SEEK_TO)
+                .setState(trackPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED,
+                    trackPositionMs, trackPlaying ? 1f : 0f)
                 .build());
         }
         notifyPlayback();
@@ -309,12 +317,30 @@ public class MainActivity extends AppCompatActivity {
     private void scheduleNewMusicCheck() {
         try {
             WorkManager.getInstance(this).enqueueUniquePeriodicWork("cm_new_music_check",
-                ExistingPeriodicWorkPolicy.KEEP,
-                new PeriodicWorkRequest.Builder(NewMusicWorker.class, 15, TimeUnit.MINUTES)
+                // UPDATE: aplica o novo período (60 min) também a quem já tem o agendamento antigo.
+                ExistingPeriodicWorkPolicy.UPDATE,
+                new PeriodicWorkRequest.Builder(NewMusicWorker.class, 60, TimeUnit.MINUTES)
                     .setConstraints(new Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build());
         } catch (Exception ignored) { }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Reabriu o app (ex.: tocou na notificação de música nova): pede ao site
+        // para refrescar o catálogo em segundo plano.
+        evalJs("window.dispatchEvent(new Event('cm-catalog-refresh'))");
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // App fechado pelos recentes: limpa a notificação do player para não ficar
+        // "fantasma" com botões mortos e desativa a sessão de mídia.
+        if (mediaSession != null) mediaSession.setActive(false);
+        NotificationManagerCompat.from(this).cancel(PLAYBACK_NOTIFICATION_ID);
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override

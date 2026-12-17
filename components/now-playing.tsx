@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Heart, ListMusic, Music2, Pause, Play, Radio, Repeat, Repeat1, Share2, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
-import { usePlayer } from './player-provider'
+import { usePlayer, useProgress } from './player-provider'
 import { LyricsView } from './lyrics-view'
 import { canonicalGenre, formatDuration, formatPlays, getLyrics } from '@/lib/tracks'
 
@@ -12,9 +13,10 @@ import { canonicalGenre, formatDuration, formatPlays, getLyrics } from '@/lib/tr
 export function NowPlayingScreen() {
   const router = useRouter()
   const {
-    current, queue, playing, progress, duration, volume, muted, shuffle, repeat,
+    current, queue, playing, buffering, duration, volume, muted, shuffle, repeat,
     isFavorite, toggle, next, prev, seek, setVolume, toggleMuted, toggleShuffle, cycleRepeat, toggleFavorite, playTrack,
   } = usePlayer()
+  const progress = useProgress()
   const [shareLabel, setShareLabel] = useState<'Partilhar' | 'Ligação copiada'>('Partilhar')
 
   // Restaura a legenda do botão de partilha após alguns segundos.
@@ -45,7 +47,8 @@ export function NowPlayingScreen() {
   const genre = canonicalGenre(current.genre)
 
   const handleShare = async () => {
-    const url = typeof window !== 'undefined' ? window.location.origin : ''
+    // Ligação direta da faixa: quem recebe abre já no A Tocar Agora.
+    const url = typeof window !== 'undefined' ? `${window.location.origin}/?t=${current.id}` : ''
     const payload = { title: current.title, text: `${current.title} · ${current.artist ?? 'CenaMoz Music'}`, url }
     try {
       if (typeof navigator !== 'undefined' && navigator.share) await navigator.share(payload)
@@ -56,7 +59,7 @@ export function NowPlayingScreen() {
   return (
     <div className="np-page">
       {current.cover_url
-        ? <div className="np-page-bg"><span className="np-page-bg-img" style={{ backgroundImage: `url(${current.cover_url})` }} aria-hidden /></div>
+        ? <div className="np-page-bg"><span className="np-page-bg-img"><Image src={current.cover_url} alt="" fill sizes="100vw" style={{ objectFit: 'cover' }} /></span></div>
         : <div className="np-page-bg np-page-bg-logo" aria-hidden />}
 
       <div className="np-page-inner">
@@ -74,7 +77,7 @@ export function NowPlayingScreen() {
         <div className="np-hero">
           <div className="np-cover">
             {current.cover_url
-              ? <img src={current.cover_url} alt={`Capa de ${current.title}`} />
+              ? <Image src={current.cover_url} alt={`Capa de ${current.title}`} fill sizes="(max-width:700px) 54vw, 300px" />
               : <img src="/logo-cm.png" alt="" className="np-cover-fallback" />}
           </div>
           <div className="np-info">
@@ -108,7 +111,7 @@ export function NowPlayingScreen() {
             <button className={shuffle ? 'np-mode is-active' : 'np-mode'} onClick={toggleShuffle} aria-label="Reprodução aleatória" aria-pressed={shuffle}><Shuffle size={18} /></button>
             <button onClick={prev} aria-label="Faixa anterior"><SkipBack size={26} /></button>
             <button className="np-play" onClick={toggle} aria-label={playing ? 'Pausar' : 'Reproduzir'}>
-              {playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
+              {buffering && playing ? <span className="buffer-spin" aria-label="A carregar a faixa" /> : playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
             </button>
             <button onClick={next} aria-label="Próxima faixa"><SkipForward size={26} /></button>
             <button className={repeat !== 'off' ? 'np-mode is-active' : 'np-mode'} onClick={cycleRepeat} aria-label={repeat === 'one' ? 'Repetir faixa atual' : 'Repetir fila'} aria-pressed={repeat !== 'off'}>
@@ -147,7 +150,7 @@ export function NowPlayingScreen() {
               return (
                 <button key={item.id} className={isCurrent ? 'np-queue-row is-current' : 'np-queue-row'} onClick={() => !isCurrent && playTrack(item, queue)}>
                   <span className="np-queue-index">{index + 1}</span>
-                  <span className="np-queue-art">{item.cover_url ? <img src={item.cover_url} alt="" loading="lazy" /> : <img src="/logo-cm.png" alt="" loading="lazy" />}</span>
+                  <span className="np-queue-art">{item.cover_url ? <Image src={item.cover_url} alt="" fill sizes="48px" /> : <img src="/logo-cm.png" alt="" loading="lazy" />}</span>
                   <span className="np-queue-info"><strong>{item.title}</strong><small>{item.artist ?? 'Artista desconhecido'}</small></span>
                   <span className="np-queue-duration">{formatDuration(item.duration)}</span>
                 </button>

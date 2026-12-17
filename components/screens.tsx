@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AudioLines, Check, Disc3, Heart, ListMusic, Music2, Pause, Play, Plus, Radio, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react'
+import Image from 'next/image'
+import { AudioLines, Check, Disc3, Heart, ListMusic, Music2, Pause, Pencil, Play, Plus, Radio, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { usePlayer } from './player-provider'
 import { useCatalog } from './catalog'
 import { usePlaylists } from './playlists'
@@ -19,7 +20,7 @@ function TrackCard({ track, list }: { track: Track; list: Track[] }) {
     <article className={isCurrent ? 'track-card is-current' : 'track-card'}>
       <div className="track-cover">
         {track.cover_url && !imgFailed
-          ? <img src={track.cover_url} alt={`Capa de ${track.title}`} loading="lazy" onError={() => setImgFailed(true)} />
+          ? <Image src={track.cover_url} alt={`Capa de ${track.title}`} fill sizes="(max-width:700px) 108px, 136px" onError={() => setImgFailed(true)} />
           : <img src="/logo-cm.png" alt="" className="cover-fallback" aria-hidden />}
         <button className={active ? 'cover-play is-playing' : 'cover-play'} onClick={() => (isCurrent ? toggle() : playTrack(track, list))} aria-label={active ? `Pausar ${track.title}` : `Tocar ${track.title}`}>
           {active ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
@@ -90,7 +91,7 @@ function TrackRow({ track, list, extra }: { track: Track; list: Track[]; extra?:
     <div className={isCurrent ? 'track-row is-current' : 'track-row'}>
       <button className="row-art" onClick={() => (isCurrent ? toggle() : playTrack(track, list))} aria-label={active ? `Pausar ${track.title}` : `Tocar ${track.title}`}>
         {track.cover_url && !imgFailed
-          ? <img src={track.cover_url} alt="" loading="lazy" onError={() => setImgFailed(true)} />
+          ? <Image src={track.cover_url} alt="" fill sizes="56px" onError={() => setImgFailed(true)} />
           : <img src="/logo-cm.png" alt="" className="row-art-fallback" aria-hidden />}
         <span className={active ? 'row-art-play is-playing' : 'row-art-play'} aria-hidden>{active ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}</span>
       </button>
@@ -258,9 +259,11 @@ export function SearchScreen() {
 export function LibraryScreen() {
   const { tracks, status } = useCatalog()
   const { favorites, toggleFavorite, playTrack } = usePlayer()
-  const { playlists, createPlaylist, removeFrom, deletePlaylist } = usePlaylists()
+  const { playlists, createPlaylist, removeFrom, deletePlaylist, renamePlaylist } = usePlaylists()
   const [newName, setNewName] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
 
   const favoriteTracks = useMemo(() => favorites
     .map(id => tracks.find(track => track.id === id))
@@ -333,7 +336,18 @@ export function LibraryScreen() {
                     {open && (
                       <div className="pl-detail">
                         <div className="pl-detail-head">
-                          <h3>{open.name}</h3>
+                          {renaming
+                            ? (
+                                <form className="pl-rename" onSubmit={event => { event.preventDefault(); renamePlaylist(open.id, renameValue); setRenaming(false) }}>
+                                  <input autoFocus value={renameValue} onChange={event => setRenameValue(event.target.value)} onBlur={() => { renamePlaylist(open.id, renameValue); setRenaming(false) }} aria-label="Novo nome da playlist" maxLength={60} />
+                                </form>
+                              )
+                            : (
+                                <>
+                                  <h3>{open.name}</h3>
+                                  <button className="pl-rename-btn" onClick={() => { setRenameValue(open.name); setRenaming(true) }} aria-label={`Renomear ${open.name}`}><Pencil size={13} /></button>
+                                </>
+                              )}
                           {openTracks.length > 0 && <button className="primary-button" onClick={() => playTrack(openTracks[0], openTracks)}><Play size={14} /> Tocar tudo</button>}
                         </div>
                         {openTracks.length === 0

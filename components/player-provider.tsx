@@ -10,13 +10,14 @@ type PlayerContextValue = {
   current: Track | null
   queue: Track[]
   playing: boolean
-  progress: number
+  buffering: boolean
   duration: number
   volume: number
   muted: boolean
   shuffle: boolean
   repeat: RepeatMode
   favorites: string[]
+  playbackError: string
   isFavorite: (id: string) => boolean
   playTrack: (track: Track, queue?: Track[]) => void
   toggle: () => void
@@ -28,6 +29,8 @@ type PlayerContextValue = {
   toggleShuffle: () => void
   cycleRepeat: () => void
   toggleFavorite: (id: string) => void
+  retry: () => void
+  clearError: () => void
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
@@ -36,6 +39,29 @@ export function usePlayer(): PlayerContextValue {
   const context = useContext(PlayerContext)
   if (!context) throw new Error('usePlayer tem de ser usado dentro de <PlayerProvider>')
   return context
+}
+
+/**
+ * Progresso vive num contexto próprio e leve: só a barra de progresso, a letra
+ * sincronizada e o A Tocar Agora o subscrevem (atualiza ~4x/s). O resto da app
+ * (carrosséis, listas) deixa de re-renderizar a cada segundo de áudio.
+ */
+const ProgressContext = createContext(0)
+
+export function useProgress(): number {
+  return useContext(ProgressContext)
+}
+
+function ProgressSource({ audioRef, children }: { audioRef: React.RefObject<HTMLAudioElement | null>; children: React.ReactNode }) {
+  const [progress, setProgress] = useState(0)
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const onTime = (event: Event) => setProgress((event.target as HTMLAudioElement).currentTime)
+    audio.addEventListener('timeupdate', onTime)
+    return () => audio.removeEventListener('timeupdate', onTime)
+  }, [audioRef])
+  return <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
 }
 
 const FAVORITES_KEY = 'cenamoz:favorites'
@@ -59,10 +85,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const volumeRef = useRef(1)
   const mutedRef = useRef(false)
   const playGestureRef = useRef(0)
+  const prefetchRef = useRef<string | null>(null)
   const [current, setCurrent] = useState<Track | null>(null)
   const [queue, setQueue] = useState<Track[]>([])
   const [playing, setPlaying] = useState(false)
-  const [progress, setProgress] = useState(0)
+  const [buffering, setBuffering] = useState(false)
+  const [playbackError, setPlaybackError] = useState('')
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(1)
   const [muted, setMuted] = useState(false)
@@ -140,8 +168,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const startTrack = useCallback((track: Track) => {
     setCurrent(track)
     setPlaying(true)
-    setProgress(0)
     setDuration(0)
+    setPlaybackError('')
     // Conta a reprodução no Supabase (silencioso se o RPC não existir ou o
     // ambiente não estiver configurado). Um único incremento por troca de faixa.
     if (supabaseConfigured) {
@@ -189,6 +217,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const audio = audioRef.current
     if (!currentRef.current || !audio) return
     ensureAudible()
+    setPlaybackError('')
     if (playingRef.current) {
       audio.pause()
       setPlaying(false)
@@ -204,8 +233,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!audio || !Number.isFinite(seconds)) return
     const total = Number.isFinite(audio.duration) ? audio.duration : seconds
     audio.currentTime = Math.min(Math.max(0, seconds), Math.max(0, total - 0.1))
-    setProgress(audio.currentTime)
+    // Atualiza a posição no ecrã bloqueado (quando o navegador suporta).
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && Number.isFinite(audio.duration) && audio.duration > 0) {
+      try { navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: 1, position: audio.currentTime }) } catch { /* não suportado */ }
+    }
   }, [])
+
+  /** Falhou o carregamento? Repõe a fonte e tenta de novo. */
+  const retry = useCallback(() => {
+    const audio = audioRef.current
+    const track = currentRef.current
+    if (!audio || !track) return
+    setPlaybackError('')
+    setBuffering(true)
+    audio.dataset.trackId = track.id
+    audio.src = track.audio_url
+    audio.load()
+    setPlaying(true)
+    audio.play().catch(() => { setPlaying(false); setBuffering(false) })
+  }, [])
+
+  const clearError = useCallback(() => setPlaybackError(''), [])
 
   const toggleShuffle = useCallback(() => setShuffle(value => !value), [])
   const cycleRepeat = useCallback(() => setRepeat(value => (value === 'off' ? 'all' : value === 'all' ? 'one' : 'off')), [])
@@ -226,6 +274,35 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.pause()
     }
   }, [current, playing, ensureAudible])
+
+  // Buffering visível: spinner nos controlos enquanto a faixa carrega.
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const waiting = () => setBuffering(true)
+    const ready = () => { setBuffering(false); setPlaybackError('') }
+    audio.addEventListener('waiting', waiting)
+    audio.addEventListener('playing', ready)
+    audio.addEventListener('canplay', ready)
+    return () => {
+      audio.removeEventListener('waiting', waiting)
+      audio.removeEventListener('playing', ready)
+      audio.removeEventListener('canplay', ready)
+    }
+  }, [])
+
+  // Pré-busca da próxima faixa em modo sequencial: o cache do navegador
+  // entrega-a de imediato, sem silêncio entre faixas.
+  useEffect(() => {
+    if (!playing || !current || shuffle || queue.length < 2) return
+    const index = queue.findIndex(item => item.id === current.id)
+    const upcoming = queue[(index + 1) % queue.length]
+    if (!upcoming || upcoming.id === current.id || prefetchRef.current === upcoming.audio_url) return
+    prefetchRef.current = upcoming.audio_url
+    const hidden = new Audio()
+    hidden.preload = 'auto'
+    hidden.src = upcoming.audio_url
+  }, [playing, current, queue, shuffle])
 
   // Comportamento de player nativo: o título da aba acompanha a faixa atual.
   useEffect(() => {
@@ -248,13 +325,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     try { session.setActionHandler('pause', () => setPlaying(false)) } catch { /* ação não suportada */ }
     try { session.setActionHandler('previoustrack', () => prev()) } catch { /* ação não suportada */ }
     try { session.setActionHandler('nexttrack', () => next()) } catch { /* ação não suportada */ }
+    try { session.setActionHandler('seekto', details => { if (details.seekTime != null && Number.isFinite(details.seekTime)) seek(details.seekTime) }) } catch { /* ação não suportada */ }
     return () => {
       try { session.setActionHandler('play', null) } catch { /* ignora */ }
       try { session.setActionHandler('pause', null) } catch { /* ignora */ }
       try { session.setActionHandler('previoustrack', null) } catch { /* ignora */ }
       try { session.setActionHandler('nexttrack', null) } catch { /* ignora */ }
+      try { session.setActionHandler('seekto', null) } catch { /* ignora */ }
     }
-  }, [current, prev, next])
+  }, [current, prev, next, seek])
 
   // Estado de reprodução refletido no sistema (ecrã bloqueado, teclas de media).
   useEffect(() => {
@@ -262,9 +341,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
   }, [playing])
 
+  /** Payload de estado enviado ao APK (notificação, mini-player do ecrã bloqueado). */
+  const buildNativePayload = useCallback(() => {
+    const track = currentRef.current
+    if (!track) return null
+    const audio = audioRef.current
+    return JSON.stringify({
+      playing: playingRef.current,
+      title: track.title,
+      artist: track.artist ?? 'Artista desconhecido',
+      cover: track.cover_url ?? '',
+      duration: Math.round((duration || track.duration || 0) * 1000),
+      position: Math.round((audio?.currentTime ?? 0) * 1000),
+    })
+  }, [duration])
+
   // Ponte com o aplicativo Android: expõe comandos da notificação de mídia
-  // (play/pause/anterior/próxima) e envia o estado do player ao código nativo,
-  // que mantém a MediaSession e o mini-player do ecrã bloqueado.
+  // (play/pause/anterior/próxima/saltar para o tempo) e envia o estado do player
+  // ao código nativo, que mantém a MediaSession e o mini-player do ecrã bloqueado.
   useEffect(() => {
     window.__cmNativeCommand = (cmd: string) => {
       if (cmd === 'play') setPlaying(true)
@@ -272,22 +366,34 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       else if (cmd === 'toggle') setPlaying(value => !value)
       else if (cmd === 'next') next()
       else if (cmd === 'prev') prev()
+      else if (cmd.startsWith('seek:')) {
+        const ms = Number(cmd.slice(5))
+        if (Number.isFinite(ms) && ms >= 0) seek(ms / 1000)
+      }
     }
     return () => { delete window.__cmNativeCommand }
-  }, [next, prev])
+  }, [next, prev, seek])
 
   useEffect(() => {
     const native = window.CenaMozNative
-    if (!native || typeof native.onPlayback !== 'function' || !current) return
-    const payload = JSON.stringify({
-      playing,
-      title: current.title,
-      artist: current.artist ?? 'Artista desconhecido',
-      cover: current.cover_url ?? '',
-      duration: Math.round((duration || current.duration || 0) * 1000),
-    })
+    const payload = buildNativePayload()
+    if (!native || typeof native.onPlayback !== 'function' || !payload) return
     try { native.onPlayback(payload) } catch { /* ponte indisponível */ }
-  }, [current, playing, duration])
+  }, [current, playing, duration, buildNativePayload])
+
+  // Posição em tempo real para o ecrã bloqueado: envia o estado a cada 3 s
+  // enquanto toca (sem re-renderizar nada: é uma chamada à ponte nativa).
+  useEffect(() => {
+    if (!playing || !current) return
+    const native = window.CenaMozNative
+    if (!native || typeof native.onPlayback !== 'function') return
+    const id = setInterval(() => {
+      const payload = buildNativePayload()
+      if (!payload) return
+      try { native.onPlayback(payload) } catch { /* ponte indisponível */ }
+    }, 3000)
+    return () => clearInterval(id)
+  }, [playing, current, buildNativePayload])
 
   const handleEnded = useCallback(() => {
     const audio = audioRef.current
@@ -299,20 +405,34 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     next()
   }, [next])
 
+  const handleError = useCallback(() => {
+    setBuffering(false)
+    setPlaying(false)
+    if (currentRef.current) setPlaybackError(currentRef.current.title)
+  }, [])
+
   return (
     <PlayerContext.Provider value={{
-      current, queue, playing, progress, duration, volume, muted, shuffle, repeat, favorites,
-      isFavorite, playTrack, toggle, next, prev, seek, setVolume, toggleMuted, toggleShuffle, cycleRepeat, toggleFavorite,
+      current, queue, playing, buffering, duration, volume, muted, shuffle, repeat, favorites,
+      playbackError, isFavorite, playTrack, toggle, next, prev, seek, setVolume, toggleMuted, toggleShuffle, cycleRepeat, toggleFavorite, retry, clearError,
     }}>
-      {children}
-      <audio
-        ref={audioRef}
-        preload="metadata"
-        onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
-        onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
-        onEnded={handleEnded}
-        onError={() => setPlaying(false)}
-      />
+      <ProgressSource audioRef={audioRef}>
+        {children}
+        <audio
+          ref={audioRef}
+          preload="auto"
+          onLoadedMetadata={event => {
+            const audio = event.currentTarget
+            setDuration(audio.duration || 0)
+            // Posição inicial no ecrã bloqueado (navegadores que suportam).
+            if ('mediaSession' in navigator && Number.isFinite(audio.duration) && audio.duration > 0) {
+              try { navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: 1, position: 0 }) } catch { /* não suportado */ }
+            }
+          }}
+          onEnded={handleEnded}
+          onError={handleError}
+        />
+      </ProgressSource>
     </PlayerContext.Provider>
   )
 }

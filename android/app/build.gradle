@@ -10,8 +10,8 @@ android {
         applicationId 'com.cenamoz.music'
         minSdk 23
         targetSdk 34
-        versionCode 3
-        versionName '1.1.0'
+        versionCode 4
+        versionName '1.2.0'
         // Chaves públicas do Supabase (a anon key é pública por design; o acesso
         // é governado por RLS). Usadas pelo Worker de notificações de música nova.
         buildConfigField 'String', 'SUPABASE_URL', '"https://fnmnouctgshewwrjomit.supabase.co"'
@@ -37,8 +37,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
-            shrinkResources false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release
