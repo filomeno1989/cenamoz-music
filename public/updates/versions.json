@@ -11,7 +11,7 @@
       { "type": "melhoria", "text": "Reprodução sem silêncio entre faixas e aviso visível se a rede falhar" },
       { "type": "melhoria", "text": "Barra de progresso e posição corretas no ecrã bloqueado" },
       { "type": "melhoria", "text": "Catálogo atualiza sozinho ao reabrir o aplicativo e abre instantâneo com o último cache" },
-      { "type": "correcao", "text": "Notificação do player é removida quando o aplicativo é fechado pelos recentes" },
+      { "type": "melhoria", "text": "Verificação de música nova mais espaçada: poupa bateria e dados do telemóvel" },
       { "type": "correcao", "text": "Tema claro/escuro fica guardado entre aberturas" }
     ]
   },

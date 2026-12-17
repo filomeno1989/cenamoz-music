@@ -335,15 +335,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
-    public void onTaskRemoved(Intent rootIntent) {
-        // App fechado pelos recentes: limpa a notificação do player para não ficar
-        // "fantasma" com botões mortos e desativa a sessão de mídia.
-        if (mediaSession != null) mediaSession.setActive(false);
-        NotificationManagerCompat.from(this).cancel(PLAYBACK_NOTIFICATION_ID);
-        super.onTaskRemoved(rootIntent);
-    }
-
-    @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
