@@ -14,7 +14,6 @@ function TrackCard({ track, list }: { track: Track; list: Track[] }) {
   const [imgFailed, setImgFailed] = useState(false)
   const isCurrent = current?.id === track.id
   const active = isCurrent && playing
-  const genre = canonicalGenre(track.genre)
 
   return (
     <article className={isCurrent ? 'track-card is-current' : 'track-card'}>
@@ -28,11 +27,6 @@ function TrackCard({ track, list }: { track: Track; list: Track[] }) {
       </div>
       <strong className="track-title" title={track.title}>{track.title}</strong>
       <span className="track-artist">{track.artist ?? 'Artista desconhecido'}</span>
-      <div className="track-meta">
-        {genre && <span className="chip">{genre}</span>}
-        <span className="track-stat"><Radio size={12} /> {formatPlays(track.plays)}</span>
-        <span className="track-stat">{formatDuration(track.duration)}</span>
-      </div>
     </article>
   )
 }
@@ -166,7 +160,7 @@ export function HomeScreen() {
       bucket.push(track)
       map.set(genre, bucket)
     }
-    return [...map.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 6)
+    return [...map.entries()].sort((a, b) => b[1].length - a[1].length).filter(([, list]) => list.length >= 2).slice(0, 4)
   }, [tracks])
 
   const playFromHero = () => {
@@ -183,9 +177,9 @@ export function HomeScreen() {
 
       {status === 'ready' && tracks.length > 0 && (
         <>
-          <CarouselRow title="A dar que falar" tracks={byPlays.slice(0, 14)} />
-          <CarouselRow title="Chegadas novas" tracks={recents.slice(0, 14)} />
-          {genreRows.map(([genre, list]) => <CarouselRow key={genre} title={genre} tracks={list.slice(0, 14)} />)}
+          <CarouselRow title="A dar que falar" tracks={byPlays.slice(0, 12)} />
+          <CarouselRow title="Chegadas novas" tracks={recents.slice(0, 12)} />
+          {genreRows.map(([genre, list]) => <CarouselRow key={genre} title={genre} tracks={list.slice(0, 12)} />)}
         </>
       )}
 
