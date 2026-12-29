@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -78,6 +79,18 @@ public class MediaPlaybackService extends Service {
     private String coverBitmapUrl = null;
     private String lastNotifiedSignature = "";
     private boolean foregroundStarted = false;
+
+    // Descarga da capa: UMA thread de cada vez e no mínimo 15 s entre
+    // tentativas. Sem isto, cada payload com a capa ainda falhada lançava
+    // outra thread de rede — com payloads a cada 3 s, numa rede lenta isso
+    // virava um enxame de descargas que disputava os dados com o próprio
+    // áudio (a música nunca chegava) e esmagava aparelhos fracos.
+    private volatile boolean coverFetchInFlight = false;
+    private long lastCoverAttemptMs = 0;
+
+    // Ícone do aplicativo decodificado UMA vez: usá-lo nos metadados a cada
+    // payload sem cache fazia decodeResource repetido à toa.
+    private Bitmap appIconBitmap = null;
 
     /** A Activity regista-se ao criar para receber comandos (play/pause/next...) no WebView. */
     public static void setCommandSink(CommandSink sink) {
@@ -174,9 +187,15 @@ public class MediaPlaybackService extends Service {
     private void fetchCoverIfNeeded() {
         if (trackCover == null || trackCover.isEmpty()) return;
         if (coverBitmap != null && trackCover.equals(coverBitmapUrl)) return;
+        if (coverFetchInFlight) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastCoverAttemptMs < 15000) return;
+        lastCoverAttemptMs = now;
+        coverFetchInFlight = true;
         final String coverUrl = trackCover;
         new Thread(() -> {
             final Bitmap bitmap = downloadBitmap(coverUrl);
+            coverFetchInFlight = false;
             if (bitmap == null) return;
             mainHandler.post(() -> {
                 if (mediaSession == null || !coverUrl.equals(trackCover)) return;
@@ -199,8 +218,7 @@ public class MediaPlaybackService extends Service {
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, trackArtist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "CenaMoz Music")
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, trackDurationMs);
-        Bitmap art = coverBitmap != null ? coverBitmap
-            : BitmapFactory.decodeResource(getResources(), getApplicationInfo().icon);
+        Bitmap art = coverBitmap != null ? coverBitmap : getAppIcon();
         if (art != null) meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
         mediaSession.setMetadata(meta.build());
         mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
@@ -212,6 +230,16 @@ public class MediaPlaybackService extends Service {
             .build());
     }
 
+    /** Ícone do app como arte de contingência, decodificado uma única vez. */
+    private Bitmap getAppIcon() {
+        if (appIconBitmap == null) {
+            try {
+                appIconBitmap = BitmapFactory.decodeResource(getResources(), getApplicationInfo().icon);
+            } catch (Exception ignored) { }
+        }
+        return appIconBitmap;
+    }
+
     /** Só re-publica a notificação quando algo visível para o utilizador muda (título, pausa...). */
     private boolean signatureChanged() {
         String signature = trackTitle + "|" + trackArtist + "|" + trackPlaying + "|" + trackCover;
@@ -221,13 +249,22 @@ public class MediaPlaybackService extends Service {
     }
 
     private void startForegroundCompat() {
-        Notification notification = buildNotification();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            Notification notification = buildNotification();
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            foregroundStarted = true;
+        } catch (Exception e) {
+            // startForeground pode falhar (restrições do sistema em segundo plano).
+            // Ignorar aqui virava crash → reinício START_STICKY → crash outra vez:
+            // um crash-loop que martelava a CPU e podia congelar o aparelho.
+            // Falhou? O serviço para de forma honesta, sem loop.
+            foregroundStarted = false;
+            stopSelf();
         }
-        foregroundStarted = true;
     }
 
     private Notification buildNotification() {
@@ -265,11 +302,13 @@ public class MediaPlaybackService extends Service {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    /** CPU e rede mantidos ativos enquanto toca: é isto que impede a paragem no ecrã bloqueado. */
+    /** CPU e rede mantidos ativos enquanto toca: é isto que impede a paragem no ecrã bloqueado.
+     *  O WakeLock tem teto de 3 h e é reavaliado a cada payload — se algo ficar
+     *  preso, a CPU nunca fica agarrada para sempre a esmagar o aparelho. */
     private void manageWakeLocks() {
         try {
             if (trackPlaying) {
-                if (!wakeLock.isHeld()) wakeLock.acquire();
+                if (!wakeLock.isHeld()) wakeLock.acquire(3L * 60L * 60L * 1000L);
                 if (!wifiLock.isHeld()) wifiLock.acquire();
             } else {
                 if (wakeLock.isHeld()) wakeLock.release();
@@ -278,6 +317,9 @@ public class MediaPlaybackService extends Service {
         } catch (Exception ignored) { }
     }
 
+    /** Capa reduzida para ~512px (tamanho mais que suficiente para notificação
+     *  e ecrã bloqueado). Decodificar a capa em tamanho real (algumas passam de
+     *  2000px) gastava dezenas de MB de RAM em cada aparelho fraco. */
     private Bitmap downloadBitmap(String url) {
         HttpURLConnection conn = null;
         try {
@@ -285,8 +327,25 @@ public class MediaPlaybackService extends Service {
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(10000);
             InputStream in = conn.getInputStream();
-            Bitmap bitmap = BitmapFactory.decodeStream(in);
-            in.close();
+            // 1ª passada: só as dimensões, sem decodificar pixels.
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(in, null, bounds);
+            try { in.close(); } catch (Exception ignored) { }
+            int width = bounds.outWidth > 0 ? bounds.outWidth : 1024;
+            int height = bounds.outHeight > 0 ? bounds.outHeight : 1024;
+            int sample = 1;
+            while (width / (sample * 2) >= 512 && height / (sample * 2) >= 512) sample *= 2;
+            // 2ª passada: decodifica já reduzido.
+            HttpURLConnection conn2 = (HttpURLConnection) new URL(url).openConnection();
+            conn2.setConnectTimeout(10000);
+            conn2.setReadTimeout(10000);
+            InputStream in2 = conn2.getInputStream();
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            Bitmap bitmap = BitmapFactory.decodeStream(in2, null, options);
+            try { in2.close(); } catch (Exception ignored) { }
+            try { conn2.disconnect(); } catch (Exception ignored) { }
             return bitmap;
         } catch (Exception ignored) {
             return null;

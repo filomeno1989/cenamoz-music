@@ -69,11 +69,17 @@ export function LyricsView({ fallbackLyrics, title, artist, duration, progress, 
   }, [activeIndex, autoScroll, lrc])
 
   // Modo texto simples: rolagem automática proporcional ao progresso (interpolação suave).
+  // O loop roda em requestAnimationFrame mas só age a cada ~100 ms: em aparelhos
+  // fracos, ler o layout a 60 fps por segundo inteiro esmagava a CPU e ajudava a
+  // congelar o telefone (a rolagem a 10 fps é visualmente igual aqui).
   useEffect(() => {
     if (lrc || !autoScroll) return
     let frame = 0
-    const step = () => {
+    let lastStep = 0
+    const step = (now: number) => {
       frame = requestAnimationFrame(step)
+      if (now - lastStep < 100 || document.hidden) return
+      lastStep = now
       const container = containerRef.current
       if (!container) return
       const max = container.scrollHeight - container.clientHeight

@@ -1,17 +1,27 @@
 {
   "latest": {
-    "version": "1.4.0",
-    "apkVersion": "1.4.0",
+    "version": "1.4.1",
+    "apkVersion": "1.4.1",
     "date": "2026-12-29",
     "downloadUrl": "https://github.com/filomeno1989/cenamoz-music/releases/latest/download/CenaMoz-Music.apk",
     "notes": [
-      { "type": "correcao", "text": "A música volta a tocar de imediato: tinha um conflito interno que a fazia iniciar e parar antes de um segundo" },
-      { "type": "novidade", "text": "Atualização agora acontece dentro do aplicativo: deteta, descarrega e instala tudo sem sair para o navegador" },
-      { "type": "melhoria", "text": "Capa real da música aparece no ecrã bloqueado e na notificação (antes aparecia só o ícone do aplicativo)" },
-      { "type": "melhoria", "text": "O player mostra sempre o estado real do som: pausas por chamadas e outros aplicativos também atualizam a interface e os controlos" }
+      { "type": "correcao", "text": "O aparelho já não congela: eliminámos a luta interna entre duas sessões de mídia que esmagava telefones mais fracos e fazia o play morrer" },
+      { "type": "correcao", "text": "Música volta a tocar de verdade ao pressionar play, sem travar a processar" },
+      { "type": "correcao", "text": "Se a ligação estiver lenta, o player avisa com o botão Tentar novamente em vez de girar para sempre" },
+      { "type": "melhoria", "text": "Capas da notificação agora usam menos memória: mais leve para aparelhos com pouca RAM" }
     ]
   },
   "history": [
+    {
+      "version": "1.4.0",
+      "date": "2026-12-29",
+      "notes": [
+        { "type": "correcao", "text": "A música volta a tocar de imediato: tinha um conflito interno que a fazia iniciar e parar antes de um segundo" },
+        { "type": "novidade", "text": "Atualização agora acontece dentro do aplicativo: deteta, descarrega e instala tudo sem sair para o navegador" },
+        { "type": "melhoria", "text": "Capa real da música aparece no ecrã bloqueado e na notificação (antes aparecia só o ícone do aplicativo)" },
+        { "type": "melhoria", "text": "O player mostra sempre o estado real do som: pausas por chamadas e outros aplicativos também atualizam a interface e os controlos" }
+      ]
+    },
     {
       "version": "1.3.0",
       "date": "2026-12-29",

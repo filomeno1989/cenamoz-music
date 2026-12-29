@@ -80,6 +80,20 @@ declare global {
   }
 }
 
+/**
+ * Dentro do APK a MediaSession do sistema é UMA SÓ: a do serviço nativo
+ * (MediaPlaybackService). O site não pode registar navigator.mediaSession
+ * também — o Chromium criaria uma segunda sessão no mesmo aplicativo e o
+ * sistema passa a encaminhar comandos de mídia/foco para as duas, o que
+ * mata o play em menos de um segundo e, em aparelhos mais fracos, entra
+ * numa guerra de play/pause que congela o telefone (bug da v1.4.0).
+ * No navegador (Chrome/Safari) continua como antes: lá não há serviço
+ * nativo e o mediaSession do navegador é o que dá controlos no ecrã.
+ */
+function insideApk(): boolean {
+  return typeof window !== 'undefined' && !!window.CenaMozNative
+}
+
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const currentRef = useRef<Track | null>(null)
@@ -237,11 +251,35 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!audio || !Number.isFinite(seconds)) return
     const total = Number.isFinite(audio.duration) ? audio.duration : seconds
     audio.currentTime = Math.min(Math.max(0, seconds), Math.max(0, total - 0.1))
-    // Atualiza a posição no ecrã bloqueado (quando o navegador suporta).
-    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && Number.isFinite(audio.duration) && audio.duration > 0) {
+    // Atualiza a posição no ecrã bloqueado (apenas no navegador; no APK a
+    // posição que vale é a que o player envia ao serviço nativo).
+    if (!insideApk() && typeof navigator !== 'undefined' && 'mediaSession' in navigator && Number.isFinite(audio.duration) && audio.duration > 0) {
       try { navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: 1, position: audio.currentTime }) } catch { /* não suportado */ }
     }
   }, [])
+
+  // Watchdog de arranque: se o áudio não começar de verdade (readyState < 3 e
+  // posição ~0) em 18 s, largamos o spinner e mostramos o erro com retry —
+  // nunca deixamos a interface presa a "processar" para sempre.
+  const watchdogRef = useRef<{ timer: number | null; trackId: string }>({ timer: null, trackId: '' })
+  const disarmWatchdog = useCallback(() => {
+    const watchdog = watchdogRef.current
+    if (watchdog.timer != null) { window.clearTimeout(watchdog.timer); watchdog.timer = null }
+  }, [])
+  const armWatchdog = useCallback((trackId: string) => {
+    disarmWatchdog()
+    watchdogRef.current.trackId = trackId
+    watchdogRef.current.timer = window.setTimeout(() => {
+      watchdogRef.current.timer = null
+      const audio = audioRef.current
+      if (!audio) return
+      if (currentRef.current?.id !== watchdogRef.current.trackId) return
+      if (audio.readyState >= 3 || audio.currentTime > 0.5) return
+      setBuffering(false)
+      setPlaying(false)
+      setPlaybackError(currentRef.current.title)
+    }, 18000)
+  }, [disarmWatchdog])
 
   /** Falhou o carregamento? Repõe a fonte e tenta de novo. */
   const retry = useCallback(() => {
@@ -254,15 +292,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.src = track.audio_url
     audio.load()
     setPlaying(true)
-    audio.play().catch(() => { setPlaying(false); setBuffering(false) })
-  }, [])
+    armWatchdog(track.id)
+    audio.play().catch(() => { setPlaying(false); setBuffering(false); disarmWatchdog() })
+  }, [armWatchdog, disarmWatchdog])
 
   const clearError = useCallback(() => setPlaybackError(''), [])
 
   const toggleShuffle = useCallback(() => setShuffle(value => !value), [])
   const cycleRepeat = useCallback(() => setRepeat(value => (value === 'off' ? 'all' : value === 'all' ? 'one' : 'off')), [])
 
-  // Troca de faixa: carrega a nova fonte e toca.
+  // Troca de faixa: carrega a nova fonte e toca. Ao pedir play numa fonte nova
+  // arma o watchdog: se em 18 s o áudio ainda não arrancou (rede lenta/ficheiro
+  // preso), mostra o erro com o botão "Tentar novamente" em vez de girar o
+  // spinner para sempre (bug "processou por um tempo e ficou travado").
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || !current) return
@@ -273,18 +315,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
     if (playing) {
       ensureAudible()
-      audio.play().catch(() => setPlaying(false))
+      if (audio.currentTime < 0.5) armWatchdog(current.id)
+      audio.play().catch(() => { setPlaying(false); disarmWatchdog() })
     } else {
+      disarmWatchdog()
       audio.pause()
     }
   }, [current, playing, ensureAudible])
 
-  // Buffering visível: spinner nos controlos enquanto a faixa carrega.
+  // Buffering visível: spinner nos controlos enquanto a faixa carrega. Um
+  // arranque com sucesso desarma o watchdog.
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
     const waiting = () => setBuffering(true)
-    const ready = () => { setBuffering(false); setPlaybackError('') }
+    const ready = () => { setBuffering(false); setPlaybackError(''); disarmWatchdog() }
     audio.addEventListener('waiting', waiting)
     audio.addEventListener('playing', ready)
     audio.addEventListener('canplay', ready)
@@ -292,6 +337,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.removeEventListener('waiting', waiting)
       audio.removeEventListener('playing', ready)
       audio.removeEventListener('canplay', ready)
+      disarmWatchdog()
     }
   }, [])
 
@@ -340,8 +386,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [current])
 
   // Media Session: metadados e controlos no ecrã bloqueado e nas teclas de media.
+  // No APK é ignorado: a sessão do sistema é a do serviço nativo.
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || insideApk()) return
     const session = navigator.mediaSession
     if (current) {
       session.metadata = new MediaMetadata({
@@ -366,8 +413,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [current, prev, next, seek])
 
   // Estado de reprodução refletido no sistema (ecrã bloqueado, teclas de media).
+  // No APK é ignorado: quem fala com o sistema é o serviço nativo.
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || insideApk()) return
     navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
   }, [playing])
 
@@ -412,12 +460,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [current, playing, duration, buildNativePayload])
 
   // Posição em tempo real para o ecrã bloqueado: envia o estado a cada 3 s
-  // enquanto toca (sem re-renderizar nada: é uma chamada à ponte nativa).
+  // enquanto toca — MAS só quando a posição realmente avançou. Se o som está
+  // preso a carregar (posição parada), não há payload novo: sem marteladas de
+  // startForegroundService no serviço nativo (que se somavam ao spinner preso
+  // e esmagavam aparelhos fracos na v1.4.0).
+  const lastSentPositionRef = useRef(-1)
   useEffect(() => {
     if (!playing || !current) return
     const native = window.CenaMozNative
     if (!native || typeof native.onPlayback !== 'function') return
     const id = setInterval(() => {
+      const audio = audioRef.current
+      if (audio && audio.paused) return // pausado de verdade: nada a reportar
+      const position = Math.round((audio?.currentTime ?? 0) * 1000)
+      if (Math.abs(position - lastSentPositionRef.current) < 500 && position > 0) return
+      lastSentPositionRef.current = position
       const payload = buildNativePayload()
       if (!payload) return
       try { native.onPlayback(payload) } catch { /* ponte indisponível */ }
@@ -436,6 +493,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [next])
 
   const handleError = useCallback(() => {
+    disarmWatchdog()
     setBuffering(false)
     setPlaying(false)
     if (currentRef.current) setPlaybackError(currentRef.current.title)
