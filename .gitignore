@@ -17,3 +17,4 @@ tool-results/
 
 # Sistema
 .DS_Store
+tsconfig.tsbuildinfo
