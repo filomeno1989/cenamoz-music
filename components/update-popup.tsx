@@ -101,11 +101,25 @@ export function UpdatePopup() {
   }, [info])
 
   const updateNow = useCallback(() => {
-    if (info?.downloadUrl) window.open(info.downloadUrl, '_blank')
+    const url = info?.downloadUrl
+    if (!url) return
+    // APK 1.4+ tem a ponte nativa: descarrega e instala dentro do próprio app
+    // (o DownloadManager mostra o progresso e o instalador abre sozinho).
+    // Sem ponte (apks antigos/navegador), mantém o comportamento do navegador.
+    const native = window.CenaMozNative
+    if (native && typeof native.startAppUpdate === 'function') {
+      try { native.startAppUpdate(url) } catch { window.open(url, '_blank') }
+    } else {
+      window.open(url, '_blank')
+    }
     dismiss()
   }, [info, dismiss])
 
   if (!info) return null
+
+  const nativeUpdateAvailable = typeof window !== 'undefined'
+    && !!window.CenaMozNative
+    && typeof window.CenaMozNative.startAppUpdate === 'function'
 
   return (
     <div className="update-overlay" role="dialog" aria-modal="true" aria-label={`Atualização do CenaMoz Music, versão ${info.version}`}>
@@ -140,7 +154,7 @@ export function UpdatePopup() {
           </button>
           <button className="update-ghost" onClick={dismiss}>Mais tarde</button>
         </div>
-        {needsApk && <p className="update-hint">Descarregue o novo APK e abra o ficheiro para instalar.</p>}
+        {needsApk && <p className="update-hint">{nativeUpdateAvailable ? 'A nova versão descarrega e instala dentro do próprio aplicativo — sem sair para o navegador.' : 'Descarregue o novo APK e abra o ficheiro para instalar.'}</p>}
       </div>
     </div>
   )

@@ -2,16 +2,23 @@ package com.cenamoz.music;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -22,12 +29,14 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 
+import java.io.File;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -53,6 +62,12 @@ public class MainActivity extends AppCompatActivity implements MediaPlaybackServ
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long lastBackPress = 0;
 
+    // Atualização dentro do app: URL pendente enquanto o utilizador concede a
+    // permissão de instalação (Android 8+, só uma vez) e id do download ativo.
+    private String pendingUpdateUrl = null;
+    private long downloadId = -1;
+    private BroadcastReceiver downloadReceiver = null;
+
     @Override
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +75,7 @@ public class MainActivity extends AppCompatActivity implements MediaPlaybackServ
         createNotificationChannels();
         requestNotificationPermission();
         setupWebView();
+        registerDownloadReceiver();
         MediaPlaybackService.setCommandSink(this);
         scheduleNewMusicCheck();
         webView.loadUrl(getString(R.string.launch_url) + "?apk=" + BuildConfig.VERSION_NAME);
@@ -137,6 +153,89 @@ public class MainActivity extends AppCompatActivity implements MediaPlaybackServ
             // MediaSession, a notificação e os WakeLocks enquanto toca.
             MediaPlaybackService.pushState(MainActivity.this, payload);
         }
+
+        @JavascriptInterface
+        public void startAppUpdate(String url) {
+            // Métodos da ponte correm em thread própria: startActivity precisa
+            // da thread principal.
+            mainHandler.post(() -> beginAppUpdate(url));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Atualização dentro do aplicativo: deteta, descarrega e instala sem
+    // sair para o navegador.
+    // ------------------------------------------------------------------
+
+    /** Inicia o fluxo de atualização: permissão de instalação (uma vez), depois o download. */
+    private void beginAppUpdate(String url) {
+        if (url == null || url.isEmpty()) return;
+        // Android 8+: instalar APK de fora da loja exige o aval "instalar apps
+        // desconhecidos" deste app. O sistema abre o ecrã de permissão; ao
+        // voltar, onResume retoma o download automaticamente.
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdateUrl = url;
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) { }
+            return;
+        }
+        enqueueApkDownload(url);
+    }
+
+    /** Descarrega o novo APK com o DownloadManager do sistema (progresso nas notificações). */
+    private void enqueueApkDownload(String url) {
+        try {
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
+                .setTitle("CenaMoz Music " + BuildConfig.VERSION_NAME)
+                .setDescription("Descarregando a nova versão do aplicativo")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "CenaMoz-Music.apk");
+            DownloadManager manager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            downloadId = manager.enqueue(request);
+            Toast.makeText(this, "Descarregando a nova versão…", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            // DownloadManager indisponível (raro): cai para o navegador, como antes.
+            openExternal(url);
+        }
+    }
+
+    /** Download concluído: abre o instalador do sistema com o APK descarregado. */
+    private void openDownloadedApk(long id) {
+        DownloadManager manager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+            if (cursor == null || !cursor.moveToFirst()) return;
+            int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if (status != DownloadManager.STATUS_SUCCESSFUL) {
+                Toast.makeText(this, "O download falhou. Verifique a ligação e tente de novo.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            File apk = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "CenaMoz-Music.apk");
+            if (!apk.exists() || apk.length() == 0) return;
+            Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apk);
+            Intent install = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(apkUri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(install);
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Abra a notificação de download concluído para instalar.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Recebe a conclusão do DownloadManager e abre o instalador automaticamente. */
+    private void registerDownloadReceiver() {
+        downloadReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                long id = intent != null ? intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) : -1;
+                if (id != -1 && id == downloadId) openDownloadedApk(id);
+            }
+        };
+        ContextCompat.registerReceiver(this, downloadReceiver,
+            new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     private void scheduleNewMusicCheck() {
@@ -160,6 +259,19 @@ public class MainActivity extends AppCompatActivity implements MediaPlaybackServ
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Volta do ecrã de permissão de instalação com o aval concedido:
+        // retoma o download que ficou pendente.
+        if (pendingUpdateUrl != null
+            && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+            String url = pendingUpdateUrl;
+            pendingUpdateUrl = null;
+            enqueueApkDownload(url);
+        }
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
@@ -179,6 +291,10 @@ public class MainActivity extends AppCompatActivity implements MediaPlaybackServ
     @Override
     protected void onDestroy() {
         MediaPlaybackService.setCommandSink(null);
+        if (downloadReceiver != null) {
+            try { unregisterReceiver(downloadReceiver); } catch (Exception ignored) { }
+            downloadReceiver = null;
+        }
         if (isFinishing()) {
             // Saída real do app (voltar duas vezes, remover da tela de recentes):
             // limpa serviço e notificação. Mortes temporárias do sistema (rotação,

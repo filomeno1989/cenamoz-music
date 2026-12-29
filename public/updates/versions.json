@@ -1,17 +1,27 @@
 {
   "latest": {
-    "version": "1.3.0",
-    "apkVersion": "1.3.0",
+    "version": "1.4.0",
+    "apkVersion": "1.4.0",
     "date": "2026-12-29",
     "downloadUrl": "https://github.com/filomeno1989/cenamoz-music/releases/latest/download/CenaMoz-Music.apk",
     "notes": [
-      { "type": "correcao", "text": "A música já não para nem o aplicativo fecha em segundo plano ou com o ecrã bloqueado" },
-      { "type": "melhoria", "text": "Reprodução protegida por um serviço de mídia em primeiro plano: CPU e rede mantêm-se ativos enquanto toca" },
-      { "type": "melhoria", "text": "Pausa automaticamente quando outra aplicação precisa do som (chamadas, navegação por voz)" },
-      { "type": "correcao", "text": "Remover o aplicativo da tela de recentes fecha tudo de forma limpa, sem notificação pendurada" }
+      { "type": "correcao", "text": "A música volta a tocar de imediato: tinha um conflito interno que a fazia iniciar e parar antes de um segundo" },
+      { "type": "novidade", "text": "Atualização agora acontece dentro do aplicativo: deteta, descarrega e instala tudo sem sair para o navegador" },
+      { "type": "melhoria", "text": "Capa real da música aparece no ecrã bloqueado e na notificação (antes aparecia só o ícone do aplicativo)" },
+      { "type": "melhoria", "text": "O player mostra sempre o estado real do som: pausas por chamadas e outros aplicativos também atualizam a interface e os controlos" }
     ]
   },
   "history": [
+    {
+      "version": "1.3.0",
+      "date": "2026-12-29",
+      "notes": [
+        { "type": "correcao", "text": "A música já não para nem o aplicativo fecha em segundo plano ou com o ecrã bloqueado" },
+        { "type": "melhoria", "text": "Reprodução protegida por um serviço de mídia em primeiro plano: CPU e rede mantêm-se ativos enquanto toca" },
+        { "type": "melhoria", "text": "Pausa automaticamente quando outra aplicação precisa do som (chamadas, navegação por voz)" },
+        { "type": "correcao", "text": "Remover o aplicativo da tela de recentes fecha tudo de forma limpa, sem notificação pendurada" }
+      ]
+    },
     {
       "version": "1.2.1",
       "date": "2026-12-17",

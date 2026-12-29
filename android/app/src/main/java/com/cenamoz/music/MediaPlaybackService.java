@@ -10,9 +10,6 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
@@ -46,8 +43,15 @@ import java.net.URL;
  * e impede a morte do processo enquanto o WebView continua a tocar.
  *
  * Também mantém WakeLock parcial + WifiLock de alto desempenho enquanto toca
- * (CPU e rede não adormecem com o ecrã bloqueado) e gere o foco de áudio
- * (pausa quando uma chamada ou outro aplicativo pede o som).
+ * (CPU e rede não adormecem com o ecrã bloqueado).
+ *
+ * FOCO DE ÁUDIO: quem o gere é o próprio WebView (Chromium). Quando o elemento
+ * <audio> toca, o Chromium pede foco ao sistema e pausa sozinho se uma chamada
+ * ou outro aplicativo pedir o som. O serviço NÃO deve pedir foco também — dois
+ * clientes de foco dentro do mesmo aplicativo brigam entre si: o pedido do
+ * serviço retira o foco ao Chromium, que pausa o áudio em menos de um segundo
+ * (bug "inicia e para" da v1.3.0). Regra: o serviço só observa o estado, nunca
+ * disputa o foco.
  */
 public class MediaPlaybackService extends Service {
 
@@ -60,8 +64,6 @@ public class MediaPlaybackService extends Service {
     private static WeakReference<CommandSink> commandSink = new WeakReference<>(null);
 
     private MediaSessionCompat mediaSession;
-    private AudioManager audioManager;
-    private AudioFocusRequest focusRequest;
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -76,7 +78,6 @@ public class MediaPlaybackService extends Service {
     private String coverBitmapUrl = null;
     private String lastNotifiedSignature = "";
     private boolean foregroundStarted = false;
-    private boolean focusHeld = false;
 
     /** A Activity regista-se ao criar para receber comandos (play/pause/next...) no WebView. */
     public static void setCommandSink(CommandSink sink) {
@@ -105,7 +106,6 @@ public class MediaPlaybackService extends Service {
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
 
         mediaSession = new MediaSessionCompat(this, "CenaMozMusic");
         mediaSession.setCallback(new MediaSessionCompat.Callback() {
@@ -160,15 +160,34 @@ public class MediaPlaybackService extends Service {
             trackPlaying = json.optBoolean("playing", false);
             trackDurationMs = json.optLong("duration", 0);
             trackPositionMs = json.optLong("position", 0);
-            if (trackCover != null && !trackCover.isEmpty()
-                && (coverBitmap == null || !trackCover.equals(coverBitmapUrl))) {
-                coverBitmap = downloadBitmap(trackCover);
-                coverBitmapUrl = coverBitmap != null ? trackCover : coverBitmapUrl;
-            }
+            fetchCoverIfNeeded();
             updateSession();
             manageWakeLocks();
-            manageAudioFocus();
         } catch (Exception ignored) { }
+    }
+
+    /**
+     * Baixa a capa em thread de fundo: rede na thread principal levanta
+     * NetworkOnMainThreadException e a notificação ficava só com o ícone do app.
+     * Quando a capa chega, re-publica a notificação e os metadados com a arte real.
+     */
+    private void fetchCoverIfNeeded() {
+        if (trackCover == null || trackCover.isEmpty()) return;
+        if (coverBitmap != null && trackCover.equals(coverBitmapUrl)) return;
+        final String coverUrl = trackCover;
+        new Thread(() -> {
+            final Bitmap bitmap = downloadBitmap(coverUrl);
+            if (bitmap == null) return;
+            mainHandler.post(() -> {
+                if (mediaSession == null || !coverUrl.equals(trackCover)) return;
+                coverBitmap = bitmap;
+                coverBitmapUrl = coverUrl;
+                try {
+                    if (signatureChanged()) startForegroundCompat();
+                    updateSession();
+                } catch (Exception ignored) { }
+            });
+        }, "cm-cover").start();
     }
 
     /** Metadados e posição: atualizados a cada payload (a barra do MediaStyle anima sozinha). */
@@ -259,57 +278,6 @@ public class MediaPlaybackService extends Service {
         } catch (Exception ignored) { }
     }
 
-    /** Foco de áudio: pede quando toca, devolve quando pausa; perda permanente pausa o player. */
-    private void manageAudioFocus() {
-        try {
-            if (trackPlaying && !focusHeld) {
-                int result = requestFocus();
-                focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            } else if (!trackPlaying && focusHeld) {
-                abandonFocusInternal();
-            }
-        } catch (Exception ignored) { }
-    }
-
-    @SuppressWarnings("deprecation")
-    private int requestFocus() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            if (focusRequest == null) {
-                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build())
-                    .setOnAudioFocusChangeListener(focusListener, mainHandler)
-                    .build();
-            }
-            return audioManager.requestAudioFocus(focusRequest);
-        }
-        return audioManager.requestAudioFocus(focusListener,
-            AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void abandonFocusInternal() {
-        try {
-            if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
-                audioManager.abandonAudioFocusRequest(focusRequest);
-            } else {
-                audioManager.abandonAudioFocus(focusListener);
-            }
-        } catch (Exception ignored) { }
-        focusHeld = false;
-    }
-
-    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
-        // Perda permanente (outro app ficou com o som): pausa o player no WebView.
-        if (change == AudioManager.AUDIOFOCUS_LOSS && trackPlaying) {
-            deliver("pause");
-        }
-        // Perdas transitórias (GPS, notificação breve): o WebView continua;
-        // não pausamos para não interromper sem necessidade.
-    };
-
     private Bitmap downloadBitmap(String url) {
         HttpURLConnection conn = null;
         try {
@@ -357,7 +325,6 @@ public class MediaPlaybackService extends Service {
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
             if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
-            if (focusHeld) abandonFocusInternal();
         } catch (Exception ignored) { }
         if (mediaSession != null) {
             mediaSession.release();

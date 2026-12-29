@@ -72,7 +72,11 @@ declare global {
     /** Ponte nativa do APK: recebe comandos da notificação de mídia. */
     __cmNativeCommand?: (cmd: string) => void
     /** Interface injetada pelo WebView Android (addJavascriptInterface). */
-    CenaMozNative?: { onPlayback: (payload: string) => void }
+    CenaMozNative?: {
+      onPlayback: (payload: string) => void
+      /** Presente apenas em APK 1.4+: descarrega e instala a atualização dentro do app. */
+      startAppUpdate?: (url: string) => void
+    }
   }
 }
 
@@ -288,6 +292,22 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.removeEventListener('waiting', waiting)
       audio.removeEventListener('playing', ready)
       audio.removeEventListener('canplay', ready)
+    }
+  }, [])
+
+  // Estado REAL do elemento de áudio manda: se o navegador pausar sozinho
+  // (foco de áudio para uma chamada, outro aplicativo, economia de dados…),
+  // a interface e o APK acompanham em vez de continuarem a mostrar "a tocar".
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const onElPause = () => { if (!audio.ended) setPlaying(false) }
+    const onElPlay = () => setPlaying(true)
+    audio.addEventListener('pause', onElPause)
+    audio.addEventListener('play', onElPlay)
+    return () => {
+      audio.removeEventListener('pause', onElPause)
+      audio.removeEventListener('play', onElPlay)
     }
   }, [])
 

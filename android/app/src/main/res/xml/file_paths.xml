@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Caminhos que o FileProvider pode partilhar com o instalador do sistema:
+     o APK da atualização é descarregado para files/Download/ do próprio app. -->
+<paths>
+    <external-files-path name="apk_updates" path="Download/" />
+</paths>
