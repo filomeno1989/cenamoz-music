@@ -27,7 +27,6 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
       { url: '/icon-dark-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon-48.png', sizes: '48x48', type: 'image/png' },
     ],
@@ -44,5 +43,15 @@ export const viewport: Viewport = {
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="pt" className="bg-background"><body className={`${geist.variable} font-sans antialiased`}><AppShell>{children}</AppShell><Analytics /></body></html>
+  return (
+    <html lang="pt" className="bg-background">
+      <body className={`${geist.variable} font-sans antialiased`}>
+        {/* Conexões antecipadas: catálogo (Supabase) e mídia (R2) respondem mais cedo. */}
+        <link rel="preconnect" href="https://fnmnouctgshewwrjomit.supabase.co" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://pub-f5299c4647c84d11997071186d406b93.r2.dev" />
+        <AppShell>{children}</AppShell>
+        <Analytics />
+      </body>
+    </html>
+  )
 }

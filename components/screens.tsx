@@ -2,32 +2,71 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
-import { AudioLines, Check, Disc3, Heart, ListMusic, Music2, Pause, Pencil, Play, Plus, Radio, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react'
+import { AudioLines, Check, Disc3, Heart, ListMusic, Music2, Pause, Pencil, Play, Plus, Radio, RotateCcw, Search, Send, Share2, Sparkles, Trash2, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { usePlayer } from './player-provider'
 import { useCatalog } from './catalog'
 import { usePlaylists } from './playlists'
+import { useShell } from './shell-context'
+import { RequestsSection } from './requests'
 import { canonicalGenre, formatDuration, formatPlays, genreKey, normalizeText, type Track } from '@/lib/tracks'
+
+/* ---------- Partilhar faixa (navigator.share ou copiar ligação) ---------- */
+
+function ShareButton({ track, className }: { track: Track; className?: string }) {
+  const [copied, setCopied] = useState(false)
+
+  const share = async (event: React.MouseEvent) => {
+    event.stopPropagation()
+    const url = `${window.location.origin}/?t=${track.id}`
+    const text = `${track.title} · ${track.artist ?? 'CenaMoz Music'}`
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) await navigator.share({ title: track.title, text, url })
+      else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${text} ${url}`)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1600)
+      }
+    } catch { /* utilizador cancelou a partilha */ }
+  }
+
+  return (
+    <button className={className ?? 'row-share'} onClick={share} aria-label={`Partilhar ${track.title}`} title={copied ? 'Ligação copiada' : 'Partilhar'}>
+      {copied ? <Check size={15} /> : <Share2 size={15} />}
+    </button>
+  )
+}
 
 /* ---------- Cartão compacto (carrosséis do Início) ---------- */
 
 function TrackCard({ track, list }: { track: Track; list: Track[] }) {
-  const { current, playing, playTrack, toggle } = usePlayer()
+  const { current, playing, playTrack, toggle, isFavorite, toggleFavorite } = usePlayer()
   const [imgFailed, setImgFailed] = useState(false)
   const isCurrent = current?.id === track.id
   const active = isCurrent && playing
+  const favorite = isFavorite(track.id)
+  const playLabel = active ? `Pausar ${track.title}` : `Tocar ${track.title}`
+  const play = () => (isCurrent ? toggle() : playTrack(track, list))
 
   return (
     <article className={isCurrent ? 'track-card is-current' : 'track-card'}>
-      <div className="track-cover">
+      <button className="track-cover" onClick={play} aria-label={playLabel}>
         {track.cover_url && !imgFailed
-          ? <Image src={track.cover_url} alt={`Capa de ${track.title}`} fill sizes="(max-width:700px) 108px, 136px" onError={() => setImgFailed(true)} />
+          ? <Image src={track.cover_url} alt={`Capa de ${track.title}`} fill sizes="(max-width:700px) 132px, 150px" onError={() => setImgFailed(true)} />
           : <img src="/logo-cm.png" alt="" className="cover-fallback" aria-hidden />}
-        <button className={active ? 'cover-play is-playing' : 'cover-play'} onClick={() => (isCurrent ? toggle() : playTrack(track, list))} aria-label={active ? `Pausar ${track.title}` : `Tocar ${track.title}`}>
-          {active ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+        <span className={active ? 'cover-play is-playing' : 'cover-play'} aria-hidden>{active ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}</span>
+      </button>
+      <button className="track-meta" onClick={play} aria-label={playLabel}>
+        <strong className="track-title" title={track.title}>{track.title}</strong>
+        <span className="track-artist">{track.artist ?? 'Artista desconhecido'}</span>
+      </button>
+      <div className="card-actions">
+        <button className={favorite ? 'row-heart is-fav' : 'row-heart'} onClick={() => toggleFavorite(track.id)} aria-label={favorite ? `Remover ${track.title} dos favoritos` : `Guardar ${track.title} nas favoritas`} aria-pressed={favorite}>
+          <Heart size={15} fill={favorite ? 'currentColor' : 'none'} />
         </button>
+        <AddToPlaylistButton track={track} />
+        <ShareButton track={track} />
       </div>
-      <strong className="track-title" title={track.title}>{track.title}</strong>
-      <span className="track-artist">{track.artist ?? 'Artista desconhecido'}</span>
     </article>
   )
 }
@@ -103,6 +142,7 @@ function TrackRow({ track, list, extra }: { track: Track; list: Track[]; extra?:
       <span className="row-duration">{formatDuration(track.duration)}</span>
       <div className="row-actions">
         {extra}
+        <ShareButton track={track} />
         <AddToPlaylistButton track={track} />
         <button className={favorite ? 'row-heart is-fav' : 'row-heart'} onClick={() => toggleFavorite(track.id)} aria-label={favorite ? `Remover ${track.title} dos favoritos` : `Guardar ${track.title} nas favoritas`} aria-pressed={favorite}>
           <Heart size={16} fill={favorite ? 'currentColor' : 'none'} />
@@ -149,6 +189,7 @@ function CatalogStates({ note }: { note?: string }) {
 export function HomeScreen() {
   const { tracks, status } = useCatalog()
   const { playTrack } = usePlayer()
+  const { setTab } = useShell()
 
   const byPlays = useMemo(() => [...tracks].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0)), [tracks])
   const recents = useMemo(() => [...tracks].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')), [tracks])
@@ -183,6 +224,12 @@ export function HomeScreen() {
           {genreRows.map(([genre, list]) => <CarouselRow key={genre} title={genre} tracks={list.slice(0, 12)} />)}
         </>
       )}
+
+      <button className="request-invite" onClick={() => { setTab('buscar'); window.setTimeout(() => document.getElementById('pedir-musica')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 140) }} aria-label="Pedir uma música para o catálogo">
+        <span className="request-invite-icon"><Music2 size={17} /></span>
+        <span className="request-invite-copy"><strong>Falta alguma música na cena?</strong><small>Peça aqui — a cena ouve.</small></span>
+        <Send size={15} />
+      </button>
 
       <div className="footnote"><span><Sparkles size={15} /> CRIADO PARA A NOSSA CENA</span><span>CenaMoz Music · Onde o som encontra casa.</span></div>
     </div>
@@ -246,10 +293,12 @@ export function SearchScreen() {
         <section className="section">
           <div className="section-head"><div><div className="section-kicker">{searching ? 'RESULTADOS' : 'RECENTES NA CENA'}</div><h2>{searching ? `${matches.length} ${matches.length === 1 ? 'resultado' : 'resultados'} para “${query.trim()}”` : 'As últimas a chegar'}</h2></div></div>
           {noResults
-            ? <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado</h3><p>Tente outro termo: a busca ignora acentos e maiúsculas.</p></div></div>
+            ? <div className="library-empty"><div className="empty-icon"><Disc3 size={27} /></div><div><h3>Nenhum resultado</h3><p>Tente outro termo: a busca ignora acentos e maiúsculas.</p></div><button className="ghost-button" onClick={() => document.getElementById('pedir-musica')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Send size={14} /> Pedir esta música</button></div>
             : <div className="row-list">{matches.map(track => <TrackRow key={track.id} track={track} list={matches} />)}</div>}
         </section>
       )}
+
+      {status === 'ready' && tracks.length > 0 && <RequestsSection />}
     </div>
   )
 }
@@ -260,6 +309,7 @@ export function LibraryScreen() {
   const { tracks, status } = useCatalog()
   const { favorites, toggleFavorite, playTrack } = usePlayer()
   const { playlists, createPlaylist, removeFrom, deletePlaylist, renamePlaylist } = usePlaylists()
+  const router = useRouter()
   const [newName, setNewName] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -296,7 +346,7 @@ export function LibraryScreen() {
                 {favoriteTracks.map(track => (
                   <div key={track.id} className="fav-row">
                     <span className="mini-icon"><Music2 size={16} /></span>
-                    <div className="fav-info"><strong>{track.title}</strong><p>{track.artist ?? 'Artista desconhecido'} · {formatDuration(track.duration)}</p></div>
+                    <button className="fav-info" onClick={() => router.push('/now-playing')} aria-label={`Abrir ${track.title} no A Tocar Agora`}><strong>{track.title}</strong><p>{track.artist ?? 'Artista desconhecido'} · {formatDuration(track.duration)}</p></button>
                     <button className="fav-play" onClick={() => playTrack(track, favoriteTracks)} aria-label={`Tocar ${track.title}`}><Play size={14} fill="currentColor" /></button>
                     <button className="fav-heart" onClick={() => toggleFavorite(track.id)} aria-label={`Remover ${track.title} dos favoritos`}><Heart size={15} fill="currentColor" /></button>
                   </div>

@@ -29,5 +29,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "skills", "scripts", "download", "upload", "android"]
+  "exclude": ["node_modules", "skills", "scripts", "download", "upload", "android", "project", "tool-results"]
 }

@@ -6,7 +6,7 @@ node_modules/
 *.log
 
 # Segredos e ambiente local
-.env
+.env*
 .secrets/
 
 # Diretórios locais de trabalho (fora do repositório)

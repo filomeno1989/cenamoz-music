@@ -23,6 +23,7 @@ function PlayerFooter() {
 
   return (
     <footer className="player" aria-label="Reprodutor de música">
+      <div className="player-progressline" aria-hidden><span style={{ width: `${totalDuration ? Math.min((progress / totalDuration) * 100, 100) : 0}%` }} /></div>
       {playbackError && (
         <div className="player-error" role="alert">
           <span>Não foi possível carregar «{playbackError}».</span>
@@ -42,13 +43,13 @@ function PlayerFooter() {
       </button>
       <div className="player-center">
         <div className="player-controls">
-          <button className={shuffle ? 'is-active' : ''} onClick={toggleShuffle} aria-label="Reprodução aleatória" aria-pressed={shuffle}><Shuffle size={17} /></button>
+          <button className={shuffle ? 'player-mode is-active' : 'player-mode'} onClick={toggleShuffle} aria-label="Reprodução aleatória" aria-pressed={shuffle}><Shuffle size={17} /></button>
           <button disabled={!current} onClick={prev} aria-label="Faixa anterior"><SkipBack size={18} /></button>
           <button className="play-main" disabled={!current} onClick={toggle} aria-label={playing ? 'Pausar' : 'Reproduzir'}>
             {buffering && playing ? <span className="buffer-spin" aria-label="A carregar a faixa" /> : playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
           </button>
           <button disabled={!current} onClick={next} aria-label="Próxima faixa"><SkipForward size={18} /></button>
-          <button className={repeat !== 'off' ? 'is-active' : ''} onClick={cycleRepeat} aria-label={repeat === 'one' ? 'Repetir faixa atual' : 'Repetir fila'} aria-pressed={repeat !== 'off'}>
+          <button className={repeat !== 'off' ? 'player-mode is-active' : 'player-mode'} onClick={cycleRepeat} aria-label={repeat === 'one' ? 'Repetir faixa atual' : 'Repetir fila'} aria-pressed={repeat !== 'off'}>
             {repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}
           </button>
         </div>
@@ -127,12 +128,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
 
-  // Tema guardado no navegador: mantém a escolha entre aberturas; sem escolha,
-  // segue a preferência do sistema.
+  // Tema guardado no navegador: mantém a escolha entre aberturas. O escuro é o
+  // tema de assinatura do CenaMoz (como apps de música); só vai para o claro
+  // quem escolher claro explicitamente — o sistema não decide por você.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('cenamoz:theme')
-      if (saved ? saved === 'light' : window.matchMedia('(prefers-color-scheme: light)').matches) setLightState(true)
+      if (localStorage.getItem('cenamoz:theme') === 'light') setLightState(true)
     } catch { /* segue em modo escuro */ }
   }, [])
 
