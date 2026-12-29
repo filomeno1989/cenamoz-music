@@ -16,6 +16,7 @@ import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
@@ -334,6 +335,12 @@ public class MediaPlaybackService extends Service {
         playback.setShowBadge(false);
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         manager.createNotificationChannel(playback);
+    }
+
+    /** Nada se liga a este serviço por IPC: os comandos chegam via Intent de start. */
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
     }
 
     /** Utilizador removeu o app da tela de recentes: fecha tudo honestamente (sem notificação pendurada). */
