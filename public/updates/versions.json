@@ -1,18 +1,28 @@
 {
   "latest": {
-    "version": "1.2.1",
-    "apkVersion": "1.2.1",
-    "date": "2026-12-17",
+    "version": "1.3.0",
+    "apkVersion": "1.3.0",
+    "date": "2026-12-29",
     "downloadUrl": "https://github.com/filomeno1989/cenamoz-music/releases/latest/download/CenaMoz-Music.apk",
     "notes": [
-      { "type": "correcao", "text": "Ligação partilhada de uma música agora abre logo no A Tocar Agora" },
-      { "type": "correcao", "text": "Navegação entre ecrãs mais fiável dentro do aplicativo" },
-      { "type": "melhoria", "text": "Imagem de destaque e capas mais leves: abre mais depressa e poupa dados" },
-      { "type": "melhoria", "text": "Próxima faixa só é preparada perto do fim da atual: menos dados móveis" },
-      { "type": "seguranca", "text": "Notificações de música nova garantidas após a atualização (correção interna de compilação)" }
+      { "type": "correcao", "text": "A música já não para nem o aplicativo fecha em segundo plano ou com o ecrã bloqueado" },
+      { "type": "melhoria", "text": "Reprodução protegida por um serviço de mídia em primeiro plano: CPU e rede mantêm-se ativos enquanto toca" },
+      { "type": "melhoria", "text": "Pausa automaticamente quando outra aplicação precisa do som (chamadas, navegação por voz)" },
+      { "type": "correcao", "text": "Remover o aplicativo da tela de recentes fecha tudo de forma limpa, sem notificação pendurada" }
     ]
   },
   "history": [
+    {
+      "version": "1.2.1",
+      "date": "2026-12-17",
+      "notes": [
+        { "type": "correcao", "text": "Ligação partilhada de uma música agora abre logo no A Tocar Agora" },
+        { "type": "correcao", "text": "Navegação entre ecrãs mais fiável dentro do aplicativo" },
+        { "type": "melhoria", "text": "Imagem de destaque e capas mais leves: abre mais depressa e poupa dados" },
+        { "type": "melhoria", "text": "Próxima faixa só é preparada perto do fim da atual: menos dados móveis" },
+        { "type": "seguranca", "text": "Notificações de música nova garantidas após a atualização (correção interna de compilação)" }
+      ]
+    },
     {
       "version": "1.2.0",
       "date": "2026-12-17",

@@ -1,2 +1,19 @@
-skills/
+# Dependências
 node_modules/
+
+# Artefactos de build
+.next/
+*.log
+
+# Segredos e ambiente local
+.env
+.secrets/
+
+# Diretórios locais de trabalho (fora do repositório)
+project/
+download/
+scripts/
+tool-results/
+
+# Sistema
+.DS_Store
